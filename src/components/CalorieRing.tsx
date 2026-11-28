@@ -1,5 +1,5 @@
 import { Plus } from 'lucide-react'
-import { formatInt } from '../lib/format'
+import { energyNumber, fromKcal, type EnergyUnit } from '../lib/nutrition'
 
 const DOTS = 64
 const VIEW = 300
@@ -8,10 +8,10 @@ const RADIUS = 136
 
 // Filled dots blend sage → peach → blue → sage around the ring, like the reference halo.
 const STOPS: Array<[number, [number, number, number]]> = [
-  [0, [0xb5, 0xc9, 0x6c]],
-  [0.42, [0xea, 0xb2, 0x8c]],
-  [0.74, [0x9f, 0xbc, 0xc5]],
-  [1, [0xb5, 0xc9, 0x6c]],
+  [0, [0xa3, 0xbd, 0x52]],
+  [0.42, [0xe4, 0x9e, 0x70]],
+  [0.74, [0x86, 0xab, 0xb8]],
+  [1, [0xa3, 0xbd, 0x52]],
 ]
 
 function colourAt(t: number): string {
@@ -46,8 +46,11 @@ const dots = Array.from({ length: DOTS }, (_, i) => {
 })
 
 interface Props {
+  /** kcal */
   eaten: number
+  /** kcal */
   target: number
+  unit: EnergyUnit
   onLog: () => void
 }
 
@@ -55,7 +58,7 @@ interface Props {
  * Hero calorie circle: white button with a soft gradient halo and a dotted ring that fills
  * as calories are logged. Over target, the ring turns a calm neutral grey (never red).
  */
-export function CalorieRing({ eaten, target, onLog }: Props) {
+export function CalorieRing({ eaten, target, unit, onLog }: Props) {
   const over = eaten > target
   const progress = target > 0 ? Math.min(eaten / target, 1) : 0
   const filled = Math.round(progress * DOTS)
@@ -75,11 +78,11 @@ export function CalorieRing({ eaten, target, onLog }: Props) {
         viewBox={`0 0 ${VIEW} ${VIEW}`}
         className="absolute inset-0 size-full"
         role="progressbar"
-        aria-label="Calories eaten"
+        aria-label="Energy eaten"
         aria-valuemin={0}
-        aria-valuemax={target}
-        aria-valuenow={Math.round(eaten)}
-        aria-valuetext={`${formatInt(eaten)} of ${formatInt(target)} kcal`}
+        aria-valuemax={Math.round(fromKcal(target, unit))}
+        aria-valuenow={Math.round(fromKcal(eaten, unit))}
+        aria-valuetext={`${energyNumber(eaten, unit)} of ${energyNumber(target, unit)} ${unit}`}
       >
         {dots.map((d, i) => {
           const on = i < filled

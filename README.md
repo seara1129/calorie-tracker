@@ -33,20 +33,29 @@ Vite's `base` is `/calorie-tracker/` to match the project site URL.
 ```
 src/
   styles/       design tokens (colours sampled from the reference design), fonts, Tailwind
-  components/   buttons, chips, cards, bottom nav, calorie ring, macro tiles, sheet
+  db/           Dexie (IndexedDB) schema and data hooks: foods, entries, settings
+  components/   buttons, chips, fields, cards, bottom nav, calorie ring, sheets, toast
+  components/add/  add-food screen: search, amount, quick add, food form
   screens/      Today, History, Progress, Settings, onboarding
-  lib/          dates (DD/MM, en-AU), formatting, routing, storage helpers
+  lib/          nutrition maths (kcal/kJ, rescaling), dates (DD/MM, en-AU), routing
 public/logo.svg app icon source; PWA icons are generated from it at build time (pwa-assets.config.ts)
 ```
 
+## Data
+
+Everything lives in IndexedDB on the device (Dexie). Energy is stored in kcal; kJ is only for display and entry
+(1 kcal = 4.184 kJ). Each logged entry keeps a snapshot of the food's nutrition, so editing or removing a food
+never changes past days, and changing an entry's amount rescales it from that snapshot. Records use UUIDs so
+exports from different devices can be merged later.
+
 ## Stack
 
-Vite, React, TypeScript, Tailwind CSS v4, vite-plugin-pwa (Workbox), lucide icons, self-hosted fonts (Plus Jakarta Sans, Instrument Serif via Fontsource).
+Vite, React, TypeScript, Tailwind CSS v4, Dexie, vite-plugin-pwa (Workbox), lucide icons, self-hosted fonts (Plus Jakarta Sans, Instrument Serif via Fontsource).
 
 ## Status
 
 - [x] M1: scaffold, design system, PWA, GitHub Pages deploy
-- [ ] M2: data layer, My Foods, quick add, live Today totals
+- [x] M2: data layer, My Foods, quick add, live Today totals, targets, kcal/kJ
 - [ ] M3: saved meals, recipes, Recent/Frequent, History calendar
 - [ ] M4: weight and exercise, Progress charts, weekly summary
 - [ ] M5: AFCD food database, barcode scanning

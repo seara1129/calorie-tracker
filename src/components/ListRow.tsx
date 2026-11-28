@@ -2,24 +2,57 @@ import type { ReactNode } from 'react'
 import { cx } from '../lib/format'
 
 interface Props {
+  /** Icon (wrapped in a cream circle) or, with `leadingBare`, a ready-made circle such as FoodAvatar. */
   leading: ReactNode
   leadingClassName?: string
+  leadingBare?: boolean
   title: string
   subtitle?: string
+  /** Right-aligned value, e.g. "210 kcal". */
+  value?: ReactNode
+  /** Extra control at the far right (kept outside the row's button). */
   trailing?: ReactNode
+  /** Makes the row (minus `trailing`) a button. */
+  onClick?: () => void
+  ariaLabel?: string
+  compact?: boolean
 }
 
-/** Row: circular leading icon, name with grey subtitle, right-aligned trailing slot. */
-export function ListRow({ leading, leadingClassName, title, subtitle, trailing }: Props) {
-  return (
-    <div className="flex min-h-[72px] items-center gap-3.5 px-4 py-3">
-      <span aria-hidden className={cx('grid size-12 shrink-0 place-items-center rounded-full bg-cream', leadingClassName)}>
-        {leading}
+/** Row: circular leading mark, name with grey subtitle, right-aligned value, optional trailing control. */
+export function ListRow({ leading, leadingClassName, leadingBare, title, subtitle, value, trailing, onClick, ariaLabel, compact }: Props) {
+  const lead = leadingBare ? (
+    leading
+  ) : (
+    <span aria-hidden className={cx('grid size-12 shrink-0 place-items-center rounded-full bg-cream', leadingClassName)}>
+      {leading}
+    </span>
+  )
+
+  const body = (
+    <>
+      {lead}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[16px] leading-snug font-semibold">{title}</span>
+        {subtitle && <span className="block truncate text-[14px] text-muted">{subtitle}</span>}
       </span>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-[16px] leading-snug font-semibold">{title}</p>
-        {subtitle && <p className="truncate text-[14px] text-muted">{subtitle}</p>}
-      </div>
+      {value !== undefined && <span className="tnum shrink-0 text-[15px] font-medium">{value}</span>}
+    </>
+  )
+
+  return (
+    <div className={cx('flex items-center gap-3 px-4', compact ? 'min-h-16 py-2' : 'min-h-[72px] py-3')}>
+      {onClick ? (
+        <button
+          type="button"
+          onClick={onClick}
+          aria-label={ariaLabel}
+          className="-my-2 -ml-2 flex min-w-0 flex-1 items-center gap-3.5 rounded-2xl py-2 pl-2 text-left transition-colors active:bg-cream/70"
+        >
+          {body}
+        </button>
+      ) : (
+        <div className="flex min-w-0 flex-1 items-center gap-3.5">{body}</div>
+      )}
       {trailing}
     </div>
   )

@@ -66,7 +66,7 @@ export function Chip({ active = false, className, children, ...rest }: ChipProps
       type="button"
       aria-pressed={active}
       className={cx(
-        'h-11 shrink-0 rounded-full px-3.5 text-[15px] font-medium transition-colors duration-150',
+        'h-11 min-w-11 shrink-0 rounded-full px-3 text-[15px] font-medium transition-colors duration-150',
         active ? 'on-dark bg-ink text-cream' : 'border border-line bg-card text-ink',
         className,
       )}
@@ -135,6 +135,19 @@ export function EmptyState({ icon, title, children }: { icon: ReactNode; title: 
       <h2 className="text-[19px] font-semibold">{title}</h2>
       <p className="max-w-[28ch] text-[15px] text-muted">{children}</p>
     </Card>
+  )
+}
+
+/** Quiet secondary action under a primary button (Delete, Remove…). Neutral colours, no red. */
+export function GhostButton({ className, children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button
+      type="button"
+      className={cx('flex h-12 items-center justify-center gap-2 rounded-full text-[15px] font-medium text-muted active:bg-cream', className)}
+      {...rest}
+    >
+      {children}
+    </button>
   )
 }
 

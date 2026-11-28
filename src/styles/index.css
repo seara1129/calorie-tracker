@@ -47,6 +47,7 @@
   /* Status */
   --color-ok: #68ac7d;
   --color-calm: #a3a596;
+  --color-warn: #8a4b2a; /* form errors only: warm brown, not alarm red */
 
   --radius-card: 28px;
   --radius-tile: 24px;
@@ -147,5 +148,12 @@ dialog.sheet::backdrop {
 @keyframes fade-in {
   from {
     opacity: 0;
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
   }
 }
