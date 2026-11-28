@@ -1,0 +1,13 @@
+node_modules
+dist
+dev-dist
+*.local
+.env*
+.DS_Store
+# Raw downloads (regenerate with the scripts; see README)
+data-source/*
+!data-source/.gitkeep
+# Local-only reference files
+design/
+SPEC.md
+.claude/
