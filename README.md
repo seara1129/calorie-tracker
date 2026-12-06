@@ -33,10 +33,10 @@ Vite's `base` is `/calorie-tracker/` to match the project site URL.
 ```
 src/
   styles/       design tokens (colours sampled from the reference design), fonts, Tailwind
-  db/           Dexie (IndexedDB) schema and data hooks: foods, entries, settings
+  db/           Dexie (IndexedDB) schema and data hooks: foods (incl. recipes), entries, saved meals, settings
   components/   buttons, chips, fields, cards, bottom nav, calorie ring, sheets, toast
-  components/add/  add-food screen: search, amount, quick add, food form
-  screens/      Today, History, Progress, Settings, onboarding
+  components/add/  add-food screen: search, Recent/Frequent, amount, quick add, food form, recipes, saved meals
+  screens/      Today, History (month calendar), Progress, Settings, onboarding
   lib/          nutrition maths (kcal/kJ, rescaling), dates (DD/MM, en-AU), routing
 public/logo.svg app icon source; PWA icons are generated from it at build time (pwa-assets.config.ts)
 ```
@@ -48,6 +48,10 @@ Everything lives in IndexedDB on the device (Dexie). Energy is stored in kcal; k
 never changes past days, and changing an entry's amount rescales it from that snapshot. Records use UUIDs so
 exports from different devices can be merged later.
 
+Recipes are My Foods items (per serving) that also keep their ingredients; saved meals are groups of items
+logged together. Schema changes go in a new `db.version(n)` in `src/db/db.ts`; Dexie upgrades existing
+devices automatically.
+
 ## Stack
 
 Vite, React, TypeScript, Tailwind CSS v4, Dexie, vite-plugin-pwa (Workbox), lucide icons, self-hosted fonts (Plus Jakarta Sans, Instrument Serif via Fontsource).
@@ -56,7 +60,7 @@ Vite, React, TypeScript, Tailwind CSS v4, Dexie, vite-plugin-pwa (Workbox), luci
 
 - [x] M1: scaffold, design system, PWA, GitHub Pages deploy
 - [x] M2: data layer, My Foods, quick add, live Today totals, targets, kcal/kJ
-- [ ] M3: saved meals, recipes, Recent/Frequent, History calendar
+- [x] M3: saved meals, recipes, Recent/Frequent, History calendar
 - [ ] M4: weight and exercise, Progress charts, weekly summary
 - [ ] M5: AFCD food database, barcode scanning
 - [ ] M6: export/import, guardrails, offline testing, polish

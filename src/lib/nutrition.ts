@@ -44,6 +44,17 @@ export function factorFor(ref: FoodRef, amount: number, amountUnit: AmountUnit):
   return size ? amount / size : null
 }
 
+/** Nutrients for an amount of a food snapshot (0 if the unit can't be converted). */
+export function totalsOf(item: { ref: FoodRef; amount: number; amountUnit: AmountUnit }): Nutrients {
+  return scale(item.ref.per, factorFor(item.ref, item.amount, item.amountUnit) ?? 0)
+}
+
+/** Weight in g/ml of an amount, or null when it isn't known (a serving with no size). */
+export function weightOf(item: { ref: FoodRef; amount: number; amountUnit: AmountUnit }): number | null {
+  if (item.amountUnit !== 'serving') return item.amount
+  return item.ref.servingSize ? item.amount * item.ref.servingSize : null
+}
+
 export function scale(n: Nutrients, factor: number): Nutrients {
   return { kcal: n.kcal * factor, protein: n.protein * factor, carbs: n.carbs * factor, fat: n.fat * factor }
 }

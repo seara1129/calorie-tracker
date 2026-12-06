@@ -1,5 +1,44 @@
 import type { ReactNode } from 'react'
+import { Check } from 'lucide-react'
 import { cx } from '../lib/format'
+
+interface CheckRowProps {
+  leading: ReactNode
+  title: string
+  subtitle?: string
+  value?: ReactNode
+  checked: boolean
+  onToggle: () => void
+}
+
+/** Selectable row with a circular check at the right (filled black with a lime tick when selected). */
+export function CheckRow({ leading, title, subtitle, value, checked, onToggle }: CheckRowProps) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={checked}
+      onClick={onToggle}
+      className="flex min-h-[72px] w-full items-center gap-3.5 px-4 py-3 text-left transition-colors active:bg-cream/70"
+    >
+      {leading}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[16px] leading-snug font-semibold">{title}</span>
+        {subtitle && <span className="block truncate text-[14px] text-muted">{subtitle}</span>}
+      </span>
+      {value !== undefined && <span className="tnum shrink-0 text-[15px] font-medium">{value}</span>}
+      <span
+        aria-hidden
+        className={cx(
+          'grid size-7 shrink-0 place-items-center rounded-full border-[1.5px] transition-colors duration-150',
+          checked ? 'border-ink bg-ink text-lime' : 'border-line bg-card',
+        )}
+      >
+        {checked && <Check size={16} strokeWidth={2.6} />}
+      </span>
+    </button>
+  )
+}
 
 interface Props {
   /** Icon (wrapped in a cream circle) or, with `leadingBare`, a ready-made circle such as FoodAvatar. */

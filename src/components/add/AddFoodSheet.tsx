@@ -7,20 +7,28 @@ import { AmountForm, logLabel, type AmountValues } from './AmountForm'
 import { FoodForm } from './FoodForm'
 import { FoodSearch, type Filter } from './FoodSearch'
 import { QuickForm } from './QuickForm'
-import type { Food } from '../../db/db'
-import { logFood, logQuick, undoLog } from '../../db/entries'
-import { archiveFood, createFood, refFromFood, restoreFood, updateFood, useFood } from '../../db/foods'
+import { RecipeEditor } from './RecipeEditor'
+import { EditSavedMealPane, SavedMealPane } from './SavedMealPanes'
+import type { Entry, Food, SavedMeal } from '../../db/db'
+import { logFood, logItems, logQuick, undoLog } from '../../db/entries'
+import { archiveFood, createFood, preferredAmount, refFromFood, restoreFood, updateFood, useFood } from '../../db/foods'
+import { logSavedMeal, undoSavedMeal } from '../../db/savedMeals'
 import { useEnergyUnit } from '../../db/settings'
 import { formatDMY, relativeDayLabel, todayKey } from '../../lib/dates'
 import { mealLabel, type MealId } from '../../lib/meals'
-import { defaultAmount, describeBasis, formatEnergy } from '../../lib/nutrition'
+import { describeBasis, formatEnergy, type AmountUnit } from '../../lib/nutrition'
+
+type Amount = { amount: number; unit: AmountUnit }
 
 type View =
   | { name: 'search' }
   | { name: 'quick' }
   | { name: 'create'; initialName?: string }
-  | { name: 'log'; foodId: string }
+  | { name: 'log'; foodId: string; amount?: Amount }
   | { name: 'edit'; foodId: string }
+  | { name: 'recipe'; foodId?: string; initialName?: string }
+  | { name: 'meal'; savedId: string }
+  | { name: 'edit-meal'; savedId: string }
 
 interface Props {
   open: boolean
@@ -32,8 +40,8 @@ interface Props {
 const TITLE_ID = 'add-food-title'
 
 /**
- * The add-food screen. Logging a saved food takes two taps from Today (+, then the food's +)
- * or three to pick an amount (+, food, Log).
+ * The add-food screen. Logging a saved food or meal takes two taps from Today (+, then its +)
+ * or three to pick an amount (+, item, Log).
  */
 export function AddFoodSheet({ open, day, initialMeal, onClose }: Props) {
   const [view, setView] = useState<View>({ name: 'search' })
@@ -57,17 +65,21 @@ export function AddFoodSheet({ open, day, initialMeal, onClose }: Props) {
 
   const dayNote = day === todayKey() ? undefined : `Logging to ${relativeDayLabel(day)}, ${formatDMY(day)}`
   const toSearch = () => setView({ name: 'search' })
+  const into = (m: MealId) => mealLabel(m).toLowerCase()
 
-  const logged = (name: string, entry: Parameters<typeof undoLog>[0], m: MealId) =>
-    toast({
-      message: `Added ${name} to ${mealLabel(m).toLowerCase()}`,
-      action: { label: 'Undo', onAction: () => void undoLog(entry) },
-    })
+  const added = (label: string, m: MealId, undo: () => Promise<void>) =>
+    toast({ message: `Added ${label} to ${into(m)}`, action: { label: 'Undo', onAction: () => void undo() } })
 
-  const quickLog = async (food: Food) => {
-    const { amount, unit } = defaultAmount(refFromFood(food))
+  const quickLogFood = async (food: Food) => {
+    const { amount, unit } = preferredAmount(food)
     const entry = await logFood(food, day, meal, amount, unit)
-    logged(food.name, entry, meal)
+    added(food.name, meal, () => undoLog(entry))
+  }
+
+  const logMeal = async (saved: SavedMeal, m: MealId, close: boolean) => {
+    const entries = await logSavedMeal(saved, day, m)
+    if (close) onClose()
+    added(saved.name, m, () => undoSavedMeal(saved, entries))
   }
 
   return (
@@ -84,11 +96,18 @@ export function AddFoodSheet({ open, day, initialMeal, onClose }: Props) {
             onMeal={setMeal}
             energyUnit={energyUnit}
             dayNote={dayNote}
-            onPick={(f) => setView({ name: 'log', foodId: f.id })}
-            onQuickLog={(f) => void quickLog(f)}
-            onQuickAdd={() => setView({ name: 'quick' })}
-            onCreate={(name) => setView({ name: 'create', initialName: name })}
             onClose={onClose}
+            onPickFood={(foodId, amount) => setView({ name: 'log', foodId, amount })}
+            onQuickLogFood={(f) => void quickLogFood(f)}
+            onRelog={async (item) => {
+              const entries: Entry[] = await logItems([item], day, meal)
+              added(item.name, meal, () => undoLog(entries))
+            }}
+            onPickMeal={(m) => setView({ name: 'meal', savedId: m.id })}
+            onQuickLogMeal={(m) => void logMeal(m, meal, false)}
+            onQuickAdd={() => setView({ name: 'quick' })}
+            onCreateFood={(name) => setView({ name: 'create', initialName: name })}
+            onCreateRecipe={(name) => setView({ name: 'recipe', initialName: name })}
           />
         )}
 
@@ -104,7 +123,7 @@ export function AddFoodSheet({ open, day, initialMeal, onClose }: Props) {
               onSubmit={async ({ nutrients, name, meal: m }) => {
                 const entry = await logQuick(day, m, nutrients, name)
                 onClose()
-                logged(entry.name, entry, m)
+                added(entry.name, m, () => undoLog(entry))
               }}
             />
           </Pane>
@@ -129,15 +148,16 @@ export function AddFoodSheet({ open, day, initialMeal, onClose }: Props) {
         {view.name === 'log' && (
           <LogPane
             foodId={view.foodId}
+            amount={view.amount}
             meal={meal}
             dayNote={dayNote}
             onBack={toSearch}
             onClose={onClose}
-            onEdit={() => setView({ name: 'edit', foodId: view.foodId })}
+            onEdit={(food) => setView(food.source === 'recipe' ? { name: 'recipe', foodId: food.id } : { name: 'edit', foodId: food.id })}
             onLog={async (food, values) => {
               const entry = await logFood(food, day, values.meal, values.amount, values.unit)
               onClose()
-              logged(food.name, entry, values.meal)
+              added(food.name, values.meal, () => undoLog(entry))
             }}
           />
         )}
@@ -156,6 +176,46 @@ export function AddFoodSheet({ open, day, initialMeal, onClose }: Props) {
             }}
           />
         )}
+
+        {view.name === 'recipe' && (
+          <RecipePane
+            foodId={view.foodId}
+            initialName={view.initialName}
+            onBack={view.foodId ? () => setView({ name: 'log', foodId: view.foodId! }) : toSearch}
+            onClose={onClose}
+            onSaved={(foodId) => setView({ name: 'log', foodId })}
+            onRemoved={toSearch}
+          />
+        )}
+
+        {view.name === 'meal' && (
+          <Pane>
+            <SavedMealPane
+              titleId={TITLE_ID}
+              savedId={view.savedId}
+              meal={meal}
+              energyUnit={energyUnit}
+              dayNote={dayNote}
+              onBack={toSearch}
+              onClose={onClose}
+              onEdit={() => setView({ name: 'edit-meal', savedId: view.savedId })}
+              onLog={(saved, m) => void logMeal(saved, m, true)}
+            />
+          </Pane>
+        )}
+
+        {view.name === 'edit-meal' && (
+          <Pane>
+            <EditSavedMealPane
+              titleId={TITLE_ID}
+              savedId={view.savedId}
+              energyUnit={energyUnit}
+              onBack={() => setView({ name: 'meal', savedId: view.savedId })}
+              onClose={onClose}
+              onRemoved={toSearch}
+            />
+          </Pane>
+        )}
       </div>
     </Sheet>
   )
@@ -171,15 +231,16 @@ function DayNote({ text }: { text: string }) {
 
 interface LogPaneProps {
   foodId: string
+  amount?: Amount
   meal: MealId
   dayNote?: string
   onBack: () => void
   onClose: () => void
-  onEdit: () => void
+  onEdit: (food: Food) => void
   onLog: (food: Food, values: AmountValues) => void
 }
 
-function LogPane({ foodId, meal, dayNote, onBack, onClose, onEdit, onLog }: LogPaneProps) {
+function LogPane({ foodId, amount, meal, dayNote, onBack, onClose, onEdit, onLog }: LogPaneProps) {
   const food = useFood(foodId)
   const energyUnit = useEnergyUnit()
   if (!food) return null
@@ -193,12 +254,13 @@ function LogPane({ foodId, meal, dayNote, onBack, onClose, onEdit, onLog }: LogP
         onClose={onClose}
         title={food.name}
         aside={
-          <IconButton label={`Edit ${food.name}`} onClick={onEdit}>
+          <IconButton label={`Edit ${food.name}`} onClick={() => onEdit(food)}>
             <PencilLine size={19} strokeWidth={1.8} aria-hidden />
           </IconButton>
         }
       />
       <p className="-mt-3 px-1 text-[14px] text-muted">
+        {food.source === 'recipe' ? 'Recipe · ' : ''}
         {formatEnergy(food.kcal, energyUnit)} {describeBasis(ref)}
         {dayNote ? ` · ${dayNote}` : ''}
       </p>
@@ -206,7 +268,7 @@ function LogPane({ foodId, meal, dayNote, onBack, onClose, onEdit, onLog }: LogP
         key={food.updatedAt}
         foodRef={ref}
         energyUnit={energyUnit}
-        initial={{ ...defaultAmount(ref), meal }}
+        initial={{ ...(amount ?? preferredAmount(food)), meal }}
         submitLabel={logLabel}
         onSubmit={(values) => onLog(food, values)}
       />
@@ -249,6 +311,37 @@ function EditPane({ foodId, onBack, onClose, onRemoved }: EditPaneProps) {
             <Trash2 size={18} aria-hidden /> Remove from My Foods
           </GhostButton>
         }
+      />
+    </Pane>
+  )
+}
+
+interface RecipePaneProps {
+  foodId?: string
+  initialName?: string
+  onBack: () => void
+  onClose: () => void
+  onSaved: (foodId: string) => void
+  onRemoved: () => void
+}
+
+/** Create a recipe, or edit one once it has loaded. */
+function RecipePane({ foodId, initialName, onBack, onClose, onSaved, onRemoved }: RecipePaneProps) {
+  const recipe = useFood(foodId)
+  const energyUnit = useEnergyUnit()
+  if (foodId && !recipe) return null
+
+  return (
+    <Pane>
+      <RecipeEditor
+        titleId={TITLE_ID}
+        recipe={recipe ?? undefined}
+        initialName={initialName}
+        energyUnit={energyUnit}
+        onBack={onBack}
+        onClose={onClose}
+        onSaved={onSaved}
+        onRemoved={onRemoved}
       />
     </Pane>
   )

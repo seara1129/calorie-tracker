@@ -1,19 +1,10 @@
 import { useState, type ReactNode } from 'react'
 import { Field, NumberInput, Segmented, numberText, parseNumber } from '../fields'
+import { MealPicker } from '../MealPicker'
+import { NutritionSummary } from '../NutritionSummary'
 import { Chip, PrimaryButton } from '../ui'
-import { MEALS, mealLabel, type MealId } from '../../lib/meals'
-import {
-  convertAmount,
-  energyNumber,
-  factorFor,
-  formatGrams,
-  scale,
-  unitsFor,
-  type AmountUnit,
-  type EnergyUnit,
-  type FoodRef,
-} from '../../lib/nutrition'
-import { cx } from '../../lib/format'
+import { mealLabel, type MealId } from '../../lib/meals'
+import { convertAmount, factorFor, scale, unitsFor, type AmountUnit, type EnergyUnit, type FoodRef } from '../../lib/nutrition'
 
 export interface AmountValues {
   amount: number
@@ -29,6 +20,8 @@ interface Props {
   onSubmit: (values: AmountValues) => void
   /** Extra actions under the primary button (e.g. Delete). */
   footer?: ReactNode
+  /** Hide the meal picker (recipe ingredients). */
+  showMeal?: boolean
 }
 
 const PRESETS: Record<'serving' | 'measure', number[]> = {
@@ -42,7 +35,7 @@ function unitLabel(ref: FoodRef, unit: AmountUnit) {
 }
 
 /** Amount, unit and meal picker with a live nutrition preview. Used to log and to edit entries. */
-export function AmountForm({ foodRef, energyUnit, initial, submitLabel, onSubmit, footer }: Props) {
+export function AmountForm({ foodRef, energyUnit, initial, submitLabel, onSubmit, footer, showMeal = true }: Props) {
   const [unit, setUnit] = useState<AmountUnit>(initial.unit)
   const [text, setText] = useState(numberText(initial.amount))
   const [meal, setMeal] = useState<MealId>(initial.meal)
@@ -75,28 +68,7 @@ export function AmountForm({ foodRef, energyUnit, initial, submitLabel, onSubmit
         submit()
       }}
     >
-      <div className="flex flex-col items-center gap-3 rounded-card bg-card px-4 pt-5 pb-4 shadow-soft">
-        <p className="flex items-baseline gap-1.5" aria-live="polite">
-          <span className="tnum text-[48px] leading-none font-bold tracking-[-0.04em]">
-            {totals ? energyNumber(totals.kcal, energyUnit) : '–'}
-          </span>
-          <span className="text-[15px] text-muted">{energyUnit}</span>
-        </p>
-        <div className="grid w-full grid-cols-3 gap-2">
-          {(
-            [
-              ['Protein', totals?.protein, 'bg-mist'],
-              ['Carbs', totals?.carbs, 'bg-sage'],
-              ['Fat', totals?.fat, 'bg-peach'],
-            ] as const
-          ).map(([label, grams, tone]) => (
-            <p key={label} className={cx('flex flex-col rounded-2xl px-3 py-2.5', tone)}>
-              <span className="text-[13px] text-muted">{label}</span>
-              <span className="tnum text-[17px] font-semibold">{grams === undefined ? '–' : formatGrams(grams)}</span>
-            </p>
-          ))}
-        </div>
-      </div>
+      <NutritionSummary totals={totals} energyUnit={energyUnit} />
 
       <Field label="Amount" error={error}>
         {({ inputId, describedBy, invalid }) => (
@@ -144,16 +116,7 @@ export function AmountForm({ foodRef, energyUnit, initial, submitLabel, onSubmit
         ))}
       </div>
 
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1.5 px-1 text-[14px] font-medium">Meal</legend>
-        <div className="flex flex-wrap gap-1.5">
-          {MEALS.map((m) => (
-            <Chip key={m.id} active={meal === m.id} onClick={() => setMeal(m.id)}>
-              {m.label}
-            </Chip>
-          ))}
-        </div>
-      </fieldset>
+      {showMeal && <MealPicker value={meal} onChange={setMeal} />}
 
       <div className="flex flex-col gap-2 pt-1">
         <PrimaryButton type="submit">{submitLabel(meal)}</PrimaryButton>

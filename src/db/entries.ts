@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, newId, type Entry, type Food } from './db'
+import { db, newId, type Entry, type Food, type LoggedItem } from './db'
 import { refFromFood } from './foods'
 import type { MealId } from '../lib/meals'
 import { factorFor, scale, type AmountUnit, type FoodRef, type Nutrients } from '../lib/nutrition'
@@ -10,68 +10,102 @@ function totalsFor(ref: FoodRef, amount: number, amountUnit: AmountUnit): Nutrie
   return scale(ref.per, factor)
 }
 
-/** Log a My Foods item and bump its usage so it rises to the top of the list. */
-export async function logFood(food: Food, day: string, meal: MealId, amount: number, amountUnit: AmountUnit): Promise<Entry> {
-  const ref = refFromFood(food)
-  const now = Date.now()
-  const entry: Entry = {
-    id: newId(),
-    day,
-    meal,
-    kind: 'food',
-    name: food.name,
-    foodId: food.id,
-    amount,
-    amountUnit,
-    ref,
-    ...totalsFor(ref, amount, amountUnit),
-    createdAt: now,
-    updatedAt: now,
-  }
-  await db.transaction('rw', db.entries, db.foods, async () => {
-    await db.entries.add(entry)
-    await bumpUsage(food.id, 1, now)
-  })
-  return entry
-}
-
-async function bumpUsage(foodId: string, by: 1 | -1, now?: number) {
+/** Count a use of a food; on +1 also remember the amount for next time's one-tap log. */
+async function bumpUsage(foodId: string, by: 1 | -1, last?: { now: number; amount: number; unit: AmountUnit }) {
   await db.foods
     .where('id')
     .equals(foodId)
     .modify((f) => {
       f.useCount = Math.max(0, f.useCount + by)
-      if (now) f.lastUsedAt = now
+      if (last) {
+        f.lastUsedAt = last.now
+        f.lastAmount = last.amount
+        f.lastUnit = last.unit
+      }
     })
 }
 
-/** Undo a just-logged entry, including the usage bump it gave its food. */
-export async function undoLog(entry: Entry) {
+function makeEntry(item: LoggedItem, day: string, meal: MealId, createdAt: number): Entry {
+  return {
+    id: newId(),
+    day,
+    meal,
+    kind: item.kind,
+    name: item.name,
+    foodId: item.foodId,
+    amount: item.amount,
+    amountUnit: item.amountUnit,
+    ref: item.ref,
+    ...totalsFor(item.ref, item.amount, item.amountUnit),
+    createdAt,
+    updatedAt: createdAt,
+  }
+}
+
+/** Log a My Foods item and bump its usage so it rises to the top of the list. */
+export async function logFood(food: Food, day: string, meal: MealId, amount: number, amountUnit: AmountUnit): Promise<Entry> {
+  const now = Date.now()
+  const entry = makeEntry({ kind: 'food', name: food.name, foodId: food.id, amount, amountUnit, ref: refFromFood(food) }, day, meal, now)
   await db.transaction('rw', db.entries, db.foods, async () => {
-    await db.entries.delete(entry.id)
-    if (entry.foodId) await bumpUsage(entry.foodId, -1)
+    await db.entries.add(entry)
+    await bumpUsage(food.id, 1, { now, amount, unit: amountUnit })
+  })
+  return entry
+}
+
+/**
+ * Log several items at once (a saved meal, "log again", a recent item). Items linked to a food in
+ * My Foods use that food's current values when they still fit the amount; otherwise their snapshot.
+ */
+export async function logItems(items: LoggedItem[], day: string, meal: MealId): Promise<Entry[]> {
+  const start = Date.now()
+  const entries: Entry[] = []
+  await db.transaction('rw', db.entries, db.foods, async () => {
+    for (const [i, item] of items.entries()) {
+      let resolved = item
+      const food = item.kind === 'food' && item.foodId ? await db.foods.get(item.foodId) : undefined
+      if (food && food.archived === 0) {
+        const ref = refFromFood(food)
+        if (factorFor(ref, item.amount, item.amountUnit) !== null) resolved = { ...item, name: food.name, ref }
+      }
+      // Stagger timestamps so the day keeps the items in their original order.
+      const entry = makeEntry(resolved, day, meal, start + i)
+      entries.push(entry)
+      if (food) await bumpUsage(food.id, 1, { now: start, amount: item.amount, unit: item.amountUnit })
+    }
+    await db.entries.bulkAdd(entries)
+  })
+  return entries
+}
+
+/** Undo just-logged entries, including the usage bumps they gave their foods. */
+export async function undoLog(entries: Entry | Entry[]) {
+  const list = Array.isArray(entries) ? entries : [entries]
+  await db.transaction('rw', db.entries, db.foods, async () => {
+    await db.entries.bulkDelete(list.map((e) => e.id))
+    for (const e of list) if (e.foodId) await bumpUsage(e.foodId, -1)
   })
 }
 
 /** Quick add: just energy (and optionally macros). Not saved to My Foods. */
 export async function logQuick(day: string, meal: MealId, nutrients: Nutrients, name?: string): Promise<Entry> {
-  const now = Date.now()
-  const ref: FoodRef = { basis: 'serving', unit: 'g', per: nutrients }
-  const entry: Entry = {
-    id: newId(),
-    day,
-    meal,
+  const entry = makeEntry(quickItem(nutrients, name), day, meal, Date.now())
+  await db.entries.add(entry)
+  return entry
+}
+
+export function quickItem(nutrients: Nutrients, name?: string): LoggedItem {
+  return {
     kind: 'quick',
     name: name?.trim() || 'Quick add',
     amount: 1,
     amountUnit: 'serving',
-    ref,
-    ...nutrients,
-    createdAt: now,
-    updatedAt: now,
+    ref: { basis: 'serving', unit: 'g', per: nutrients },
   }
-  await db.entries.add(entry)
-  return entry
+}
+
+export function entryToItem(e: Entry): LoggedItem {
+  return { kind: e.kind, name: e.name, foodId: e.foodId, amount: e.amount, amountUnit: e.amountUnit, ref: e.ref }
 }
 
 /** Change amount, unit or meal; nutrition is rescaled from the entry's own snapshot. */
@@ -108,6 +142,44 @@ export function useDayEntries(day: string): Entry[] | undefined {
   return useLiveQuery(() => db.entries.where('day').equals(day).sortBy('createdAt'), [day])
 }
 
-export function useEntry(id: string | undefined): Entry | null | undefined {
-  return useLiveQuery(async () => (id ? ((await db.entries.get(id)) ?? null) : null), [id])
+export interface RecentItem {
+  key: string
+  item: LoggedItem
+  kcal: number
+}
+
+/** The most recently logged distinct items, each with the amount it was last logged at. */
+export function useRecentItems(limit = 6): RecentItem[] | undefined {
+  return useLiveQuery(async () => {
+    const latest = await db.entries.orderBy('createdAt').reverse().limit(200).toArray()
+    const seen = new Set<string>()
+    const out: RecentItem[] = []
+    for (const e of latest) {
+      const key = e.kind === 'food' && e.foodId ? `f:${e.foodId}` : `q:${e.name.toLowerCase()}:${Math.round(e.kcal)}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      out.push({ key, item: entryToItem(e), kcal: e.kcal })
+      if (out.length >= limit) break
+    }
+    return out
+  }, [limit])
+}
+
+export interface DayTotal {
+  kcal: number
+  count: number
+}
+
+/** Totals per day between two day keys (inclusive), for the History calendar. */
+export function useDayTotals(from: string, to: string): Record<string, DayTotal> | undefined {
+  return useLiveQuery(async () => {
+    const rows = await db.entries.where('day').between(from, to, true, true).toArray()
+    const out: Record<string, DayTotal> = {}
+    for (const e of rows) {
+      const t = (out[e.day] ??= { kcal: 0, count: 0 })
+      t.kcal += e.kcal
+      t.count += 1
+    }
+    return out
+  }, [from, to])
 }

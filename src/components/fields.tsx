@@ -1,5 +1,5 @@
 import { useId, type InputHTMLAttributes, type ReactNode } from 'react'
-import { CircleAlert } from 'lucide-react'
+import { CircleAlert, Search } from 'lucide-react'
 import { cx } from '../lib/format'
 
 /** Parse a typed number ("1,5" works too). Blank → null. */
@@ -77,6 +77,25 @@ export function NumberInput(props: Omit<TextInputProps, 'type' | 'inputMode'>) {
   return <TextInput type="text" inputMode="decimal" autoComplete="off" enterKeyHint="done" {...props} />
 }
 
+/** Rounded search bar with a magnifier (the reference's search field). */
+export function SearchField({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
+  return (
+    <label className="flex h-14 items-center gap-3 rounded-full border border-line bg-card px-5 shadow-soft focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink">
+      <Search size={20} strokeWidth={1.8} className="shrink-0 text-muted" aria-hidden />
+      <input
+        type="search"
+        enterKeyHint="search"
+        autoComplete="off"
+        placeholder={placeholder}
+        aria-label={placeholder}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="h-full min-w-0 flex-1 bg-transparent text-[16px] outline-none placeholder:text-muted"
+      />
+    </label>
+  )
+}
+
 interface SegmentedProps<T extends string> {
   label: string
   options: ReadonlyArray<{ value: T; label: string }>
@@ -99,7 +118,7 @@ export function Segmented<T extends string>({ label, options, value, onChange, c
             aria-checked={active}
             onClick={() => onChange(o.value)}
             className={cx(
-              'min-w-11 flex-1 rounded-full px-3.5 text-[15px] font-medium whitespace-nowrap transition-colors duration-150',
+              'min-w-11 flex-auto rounded-full px-3.5 text-[15px] font-medium whitespace-nowrap transition-colors duration-150',
               active ? 'on-dark bg-ink text-cream' : 'text-muted',
             )}
           >

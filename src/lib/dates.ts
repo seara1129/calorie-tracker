@@ -28,6 +28,48 @@ const weekday = new Intl.DateTimeFormat('en-AU', { weekday: 'long' })
 /** 29/11/2026 */
 export const formatDMY = (key: string) => dmy.format(fromDayKey(key))
 
+const longDay = new Intl.DateTimeFormat('en-AU', { weekday: 'long', day: 'numeric', month: 'long' })
+const monthYear = new Intl.DateTimeFormat('en-AU', { month: 'long', year: 'numeric' })
+
+/** "Sunday 6 December" */
+export const formatLongDay = (key: string) => longDay.format(fromDayKey(key))
+
+// Months are keyed YYYY-MM.
+export const monthKeyOf = (dayKey: string) => dayKey.slice(0, 7)
+
+export function isMonthKey(s: string | undefined): s is string {
+  if (!s || !/^\d{4}-\d{2}$/.test(s)) return false
+  const m = Number(s.slice(5))
+  return m >= 1 && m <= 12
+}
+
+export function addMonths(monthKey: string, n: number): string {
+  const [y, m] = monthKey.split('-').map(Number)
+  const d = new Date(y ?? 1970, (m ?? 1) - 1 + n, 1)
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`
+}
+
+/** "December 2026" */
+export const formatMonth = (monthKey: string) => monthYear.format(fromDayKey(`${monthKey}-01`))
+
+/** First and last day keys of a month. */
+export function monthRange(monthKey: string): [string, string] {
+  const first = fromDayKey(`${monthKey}-01`)
+  const last = new Date(first.getFullYear(), first.getMonth() + 1, 0)
+  return [toDayKey(first), toDayKey(last)]
+}
+
+/** Calendar cells for a month, Monday first; null pads the first and last weeks. */
+export function monthCells(monthKey: string): Array<string | null> {
+  const [first, last] = monthRange(monthKey)
+  const lead = (fromDayKey(first).getDay() + 6) % 7
+  const days = Number(last.slice(8))
+  const cells: Array<string | null> = Array.from({ length: lead }, () => null)
+  for (let d = 1; d <= days; d++) cells.push(`${monthKey}-${pad(d)}`)
+  while (cells.length % 7) cells.push(null)
+  return cells
+}
+
 /** "Today", "Yesterday", or the weekday name. */
 export function relativeDayLabel(key: string): string {
   const t = todayKey()

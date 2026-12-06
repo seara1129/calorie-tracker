@@ -2,12 +2,14 @@ import { useState } from 'react'
 import {
   Activity,
   Beef,
+  Bookmark,
   ChevronLeft,
   ChevronRight,
   Coffee,
   Cookie,
   Droplet,
   Plus,
+  RotateCcw,
   Sandwich,
   Target,
   UtensilsCrossed,
@@ -21,12 +23,14 @@ import { HighlightCard } from '../components/HighlightCard'
 import { InstallHint } from '../components/InstallHint'
 import { ListRow } from '../components/ListRow'
 import { MacroTile } from '../components/MacroTile'
+import { SaveMealSheet } from '../components/meals/SaveMealSheet'
+import { useToast } from '../components/Toast'
 import { Card, IconButton, ScreenTitle, SectionHeader, SoonTag, StatusPill } from '../components/ui'
-import type { Entry } from '../db/db'
-import { useDayEntries } from '../db/entries'
+import type { Entry, LoggedItem } from '../db/db'
+import { entryToItem, logItems, undoLog, useDayEntries } from '../db/entries'
 import { useEnergyUnit, useTargets } from '../db/settings'
 import { addDays, formatDMY, relativeDayLabel } from '../lib/dates'
-import { MEALS, type MealId } from '../lib/meals'
+import { MEALS, mealForNow, mealLabel, type MealId } from '../lib/meals'
 import { energyNumber, formatAmount, formatEnergy, sum, type EnergyUnit } from '../lib/nutrition'
 import { navigate } from '../lib/router'
 import { DEFAULT_TARGETS } from '../lib/targets'
@@ -46,9 +50,12 @@ interface Props {
 
 export function TodayScreen({ dayKey, today, onAdd }: Props) {
   const entries = useDayEntries(dayKey)
+  const yesterdayEntries = useDayEntries(addDays(today, -1))
   const { targets, isSet, loading } = useTargets()
   const unit = useEnergyUnit()
+  const toast = useToast()
   const [editing, setEditing] = useState<Entry | null>(null)
+  const [saving, setSaving] = useState<LoggedItem[] | null>(null)
 
   const list = entries ?? []
   const totals = sum(list)
@@ -75,6 +82,20 @@ export function TodayScreen({ dayKey, today, onAdd }: Props) {
 
   const goTo = (key: string) => navigate('today', key === today ? undefined : key, { replace: true })
 
+  // "Log again: yesterday's breakfast" when this meal is still empty today but wasn't yesterday.
+  const nowMeal = mealForNow()
+  const again =
+    isToday && entries !== undefined && !list.some((e) => e.meal === nowMeal)
+      ? (yesterdayEntries ?? []).filter((e) => e.meal === nowMeal)
+      : []
+  const logAgain = async () => {
+    const logged = await logItems(again.map(entryToItem), today, nowMeal)
+    toast({
+      message: `Logged yesterday’s ${mealLabel(nowMeal).toLowerCase()}`,
+      action: { label: 'Undo', onAction: () => void undoLog(logged) },
+    })
+  }
+
   return (
     <div className="flex flex-col gap-7">
       <header className="flex items-center justify-between">
@@ -83,6 +104,15 @@ export function TodayScreen({ dayKey, today, onAdd }: Props) {
           <p className="tnum text-[14px] text-muted">{formatDMY(dayKey)}</p>
         </div>
         <div className="flex gap-2">
+          {!isToday && (
+            <button
+              type="button"
+              onClick={() => goTo(today)}
+              className="h-12 rounded-full bg-card px-4 text-[15px] font-semibold shadow-soft transition-transform active:scale-95"
+            >
+              Today
+            </button>
+          )}
           <IconButton label="Previous day" onClick={() => goTo(addDays(dayKey, -1))}>
             <ChevronLeft size={22} strokeWidth={1.8} aria-hidden />
           </IconButton>
@@ -111,6 +141,15 @@ export function TodayScreen({ dayKey, today, onAdd }: Props) {
         <MacroTile label="Fat" value={totals.fat} target={targets.fat} icon={Droplet} tone="peach" />
       </section>
 
+      {again.length > 0 && (
+        <HighlightCard
+          icon={RotateCcw}
+          title={`Log again: yesterday’s ${mealLabel(nowMeal).toLowerCase()}`}
+          subtitle={`${again.map((e) => e.name).join(', ')} · ${formatEnergy(sum(again).kcal, unit)}`}
+          onClick={() => void logAgain()}
+        />
+      )}
+
       {!loading && !isSet && (
         <HighlightCard
           icon={Target}
@@ -133,6 +172,7 @@ export function TodayScreen({ dayKey, today, onAdd }: Props) {
             unit={unit}
             onAdd={() => onAdd(m.id)}
             onEdit={setEditing}
+            onSave={(items) => setSaving(items.map(entryToItem))}
           />
         ))}
       </section>
@@ -151,6 +191,7 @@ export function TodayScreen({ dayKey, today, onAdd }: Props) {
       </section>
 
       <EntrySheet entry={editing} onClose={() => setEditing(null)} />
+      <SaveMealSheet items={saving} onClose={() => setSaving(null)} />
     </div>
   )
 }
@@ -162,9 +203,10 @@ interface MealCardProps {
   unit: EnergyUnit
   onAdd: () => void
   onEdit: (e: Entry) => void
+  onSave: (items: Entry[]) => void
 }
 
-function MealCard({ mealId, label, items, unit, onAdd, onEdit }: MealCardProps) {
+function MealCard({ mealId, label, items, unit, onAdd, onEdit, onSave }: MealCardProps) {
   const Icon = MEAL_ICONS[mealId]
   const total = sum(items).kcal
   return (
@@ -197,6 +239,15 @@ function MealCard({ mealId, label, items, unit, onAdd, onEdit }: MealCardProps) 
             </li>
           ))}
         </ul>
+      )}
+      {items.length >= 2 && (
+        <button
+          type="button"
+          onClick={() => onSave(items)}
+          className="flex h-12 w-full items-center justify-center gap-2 rounded-b-card border-t border-line text-[15px] font-medium text-muted transition-colors active:bg-cream/70"
+        >
+          <Bookmark size={17} strokeWidth={1.9} aria-hidden /> Save as a meal
+        </button>
       )}
     </Card>
   )

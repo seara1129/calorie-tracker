@@ -9,7 +9,8 @@ import { useRoute } from './lib/router'
 import { prefs } from './lib/storage'
 import { useToday } from './lib/useToday'
 import { Onboarding } from './screens/Onboarding'
-import { HistoryScreen, ProgressScreen } from './screens/PlaceholderScreens'
+import { HistoryScreen } from './screens/HistoryScreen'
+import { ProgressScreen } from './screens/PlaceholderScreens'
 import { SettingsScreen } from './screens/SettingsScreen'
 import { TodayScreen } from './screens/TodayScreen'
 
@@ -63,7 +64,7 @@ function Shell() {
       <Backdrop />
       <main className="mx-auto max-w-[430px] px-5 pt-safe pb-nav">
         {route.tab === 'today' && <TodayScreen dayKey={dayKey} today={today} onAdd={openAdd} />}
-        {route.tab === 'history' && <HistoryScreen />}
+        {route.tab === 'history' && <HistoryScreen param={route.param} today={today} />}
         {route.tab === 'progress' && <ProgressScreen />}
         {route.tab === 'settings' && <SettingsScreen />}
       </main>
