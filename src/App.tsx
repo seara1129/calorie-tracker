@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { AddFoodSheet } from './components/add/AddFoodSheet'
 import { Backdrop } from './components/Backdrop'
 import { BottomNav } from './components/BottomNav'
@@ -10,9 +10,11 @@ import { prefs } from './lib/storage'
 import { useToday } from './lib/useToday'
 import { Onboarding } from './screens/Onboarding'
 import { HistoryScreen } from './screens/HistoryScreen'
-import { ProgressScreen } from './screens/PlaceholderScreens'
 import { SettingsScreen } from './screens/SettingsScreen'
 import { TodayScreen } from './screens/TodayScreen'
+
+// Charts are only needed on Progress, so they load in their own chunk (still precached for offline).
+const ProgressScreen = lazy(() => import('./screens/ProgressScreen'))
 
 const ONBOARDED_KEY = 'onboarded'
 
@@ -65,7 +67,11 @@ function Shell() {
       <main className="mx-auto max-w-[430px] px-5 pt-safe pb-nav">
         {route.tab === 'today' && <TodayScreen dayKey={dayKey} today={today} onAdd={openAdd} />}
         {route.tab === 'history' && <HistoryScreen param={route.param} today={today} />}
-        {route.tab === 'progress' && <ProgressScreen />}
+        {route.tab === 'progress' && (
+          <Suspense fallback={null}>
+            <ProgressScreen today={today} />
+          </Suspense>
+        )}
         {route.tab === 'settings' && <SettingsScreen />}
       </main>
       <BottomNav current={route.tab} onAdd={() => openAdd()} />

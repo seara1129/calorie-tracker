@@ -3,16 +3,17 @@ import { BookOpen, ChevronRight, Database, Download, Flame, Ruler, Target } from
 import { InstallHint } from '../components/InstallHint'
 import { ListRow } from '../components/ListRow'
 import { TargetsSheet } from '../components/TargetsSheet'
-import { Segmented } from '../components/fields'
+import { Segmented, Switch } from '../components/fields'
 import { Card, ScreenTitle, SectionHeader, SoonTag } from '../components/ui'
 import { useFoodCount } from '../db/foods'
-import { setSetting, useEnergyUnit, useTargets } from '../db/settings'
+import { setSetting, useEnergyUnit, useExerciseInBudget, useTargets } from '../db/settings'
 import { formatEnergy } from '../lib/nutrition'
 import { formatInt } from '../lib/format'
 
 export function SettingsScreen() {
   const { targets, isSet } = useTargets()
   const unit = useEnergyUnit()
+  const inBudget = useExerciseInBudget()
   const foodCount = useFoodCount()
   const [editingTargets, setEditingTargets] = useState(false)
 
@@ -58,7 +59,12 @@ export function SettingsScreen() {
               />
             }
           />
-          <ListRow leading={<Flame size={20} strokeWidth={1.8} />} title="Exercise calories" subtitle="Count toward your budget" trailing={<SoonTag />} />
+          <ListRow
+            leading={<Flame size={20} strokeWidth={1.8} />}
+            title="Add exercise to budget"
+            subtitle={inBudget ? 'On: raises the day’s budget' : 'Off: shown separately'}
+            trailing={<Switch label="Add exercise to budget" checked={inBudget} onChange={(v) => void setSetting('exerciseInBudget', v)} />}
+          />
         </Card>
       </section>
 
@@ -89,6 +95,10 @@ export function SettingsScreen() {
             subtitle="No account, no server. Data stays on this device."
           />
         </Card>
+        <p className="px-1 text-[13px] text-muted">
+          Exercise estimates use MET values from the 2024 Adult Compendium of Physical Activities (pacompendium.com):
+          MET × body weight × hours.
+        </p>
       </section>
 
       <TargetsSheet open={editingTargets} onClose={() => setEditingTargets(false)} />

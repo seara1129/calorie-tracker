@@ -13,10 +13,14 @@ import {
   Sandwich,
   Target,
   UtensilsCrossed,
+  Weight,
   Wheat,
   type LucideIcon,
 } from 'lucide-react'
+import { ActivityIcon } from '../components/ActivityIcon'
 import { CalorieRing } from '../components/CalorieRing'
+import { ExerciseSheet, type ExerciseTarget } from '../components/ExerciseSheet'
+import { WeightSheet } from '../components/WeightSheet'
 import { EntrySheet } from '../components/EntrySheet'
 import { FoodAvatar } from '../components/FoodAvatar'
 import { HighlightCard } from '../components/HighlightCard'
@@ -25,10 +29,14 @@ import { ListRow } from '../components/ListRow'
 import { MacroTile } from '../components/MacroTile'
 import { SaveMealSheet } from '../components/meals/SaveMealSheet'
 import { useToast } from '../components/Toast'
-import { Card, IconButton, ScreenTitle, SectionHeader, SoonTag, StatusPill } from '../components/ui'
+import { Card, IconButton, ScreenTitle, SectionHeader, StatusPill } from '../components/ui'
 import type { Entry, LoggedItem } from '../db/db'
 import { entryToItem, logItems, undoLog, useDayEntries } from '../db/entries'
-import { useEnergyUnit, useTargets } from '../db/settings'
+import { useDayExercises } from '../db/exercises'
+import { useEnergyUnit, useExerciseInBudget, useTargets } from '../db/settings'
+import { useWeights } from '../db/weights'
+import { formatInt, formatKg } from '../lib/format'
+import { trendOn, withTrend } from '../lib/trend'
 import { addDays, formatDMY, relativeDayLabel } from '../lib/dates'
 import { MEALS, mealForNow, mealLabel, type MealId } from '../lib/meals'
 import { energyNumber, formatAmount, formatEnergy, sum, type EnergyUnit } from '../lib/nutrition'
@@ -57,10 +65,22 @@ export function TodayScreen({ dayKey, today, onAdd }: Props) {
   const [editing, setEditing] = useState<Entry | null>(null)
   const [saving, setSaving] = useState<LoggedItem[] | null>(null)
 
+  const exercises = useDayExercises(dayKey) ?? []
+  const inBudget = useExerciseInBudget()
+  const weights = useWeights()
+  const [exerciseTarget, setExerciseTarget] = useState<ExerciseTarget>(null)
+  const [weightDay, setWeightDay] = useState<string | null>(null)
+
   const list = entries ?? []
   const totals = sum(list)
   const eaten = Math.round(totals.kcal)
-  const left = Math.round(targets.kcal) - eaten
+  const burned = Math.round(exercises.reduce((a, e) => a + e.kcal, 0))
+  // Exercise only raises the budget when the user has turned that on in Settings.
+  const budget = Math.round(targets.kcal) + (inBudget ? burned : 0)
+  const left = budget - eaten
+
+  const weighIn = weights?.find((w) => w.day === dayKey)
+  const trend = weights ? trendOn(withTrend(weights), dayKey) : undefined
   const over = left < 0
   const isToday = dayKey === today
 
@@ -125,12 +145,13 @@ export function TodayScreen({ dayKey, today, onAdd }: Props) {
       <ScreenTitle lead={isToday ? 'Today’s fuel,' : `${relativeDayLabel(dayKey)}’s fuel,`} soft={title.soft} accent={title.accent} />
 
       <section aria-label="Energy" className="flex flex-col items-center gap-4">
-        <CalorieRing eaten={eaten} target={targets.kcal} unit={unit} onLog={() => onAdd()} />
+        <CalorieRing eaten={eaten} target={budget} unit={unit} onLog={() => onAdd()} />
         <StatusPill tone={over ? 'calm' : 'ok'}>{status}</StatusPill>
         <p className="flex flex-col items-center">
           <span className="tnum text-[64px] leading-none font-bold tracking-[-0.045em]">{energyNumber(eaten, unit)}</span>
-          <span className="mt-2 text-[15px] text-muted">
-            {unit} eaten of {energyNumber(targets.kcal, unit)}
+          <span className="mt-2 text-center text-[15px] text-muted">
+            {unit} eaten of {energyNumber(budget, unit)}
+            {inBudget && burned > 0 && <span className="block">includes {formatEnergy(burned, unit)} from exercise</span>}
           </span>
         </p>
       </section>
@@ -178,20 +199,70 @@ export function TodayScreen({ dayKey, today, onAdd }: Props) {
       </section>
 
       <section className="flex flex-col gap-3">
-        <SectionHeader title="Exercise" aside={`0 ${unit}`} />
+        <SectionHeader title="Exercise" aside={burned > 0 ? `${formatEnergy(burned, unit)} burned` : undefined} />
         <Card>
           <ListRow
             leading={<Activity size={20} strokeWidth={1.8} />}
             leadingClassName="bg-mist"
-            title="Nothing logged yet"
-            subtitle="Separate from your budget"
-            trailing={<SoonTag />}
+            title={exercises.length === 0 ? 'Nothing logged yet' : `${exercises.length} ${exercises.length === 1 ? 'session' : 'sessions'}`}
+            subtitle={inBudget ? 'Added to your budget' : 'Separate from your budget'}
+            trailing={
+              <IconButton label="Log exercise" tone="cream" size="sm" onClick={() => setExerciseTarget({})}>
+                <Plus size={20} strokeWidth={2} aria-hidden />
+              </IconButton>
+            }
+          />
+          {exercises.length > 0 && (
+            <ul className="divide-y divide-line border-t border-line">
+              {exercises.map((ex) => (
+                <li key={ex.id}>
+                  <ListRow
+                    compact
+                    leadingBare
+                    leading={
+                      <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-mist">
+                        <ActivityIcon code={ex.activityCode} size={17} />
+                      </span>
+                    }
+                    title={ex.name}
+                    subtitle={`${formatInt(ex.minutes)} min · ${ex.manual ? 'your number' : 'estimate'}`}
+                    value={<span className="pr-1">{formatEnergy(ex.kcal, unit)}</span>}
+                    onClick={() => setExerciseTarget({ exercise: ex })}
+                    ariaLabel={`${ex.name}, ${formatInt(ex.minutes)} minutes, ${formatEnergy(ex.kcal, unit)}. Edit`}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <SectionHeader title="Weight" />
+        <Card>
+          <ListRow
+            leading={<Weight size={20} strokeWidth={1.8} />}
+            leadingClassName="bg-peach"
+            title={weighIn ? `${formatKg(weighIn.kg)} kg` : 'No weigh-in'}
+            subtitle={trend !== undefined ? `Trend ${formatKg(trend)} kg` : 'Log one to start your trend'}
+            value={weighIn ? <ChevronRight size={20} strokeWidth={1.8} className="text-muted" aria-hidden /> : undefined}
+            onClick={() => setWeightDay(dayKey)}
+            ariaLabel={weighIn ? `Weight ${formatKg(weighIn.kg)} kg. Edit` : 'Log weight'}
+            trailing={
+              !weighIn && (
+                <IconButton label="Log weight" tone="cream" size="sm" onClick={() => setWeightDay(dayKey)}>
+                  <Plus size={20} strokeWidth={2} aria-hidden />
+                </IconButton>
+              )
+            }
           />
         </Card>
       </section>
 
       <EntrySheet entry={editing} onClose={() => setEditing(null)} />
       <SaveMealSheet items={saving} onClose={() => setSaving(null)} />
+      <ExerciseSheet day={dayKey} target={exerciseTarget} onClose={() => setExerciseTarget(null)} />
+      <WeightSheet day={weightDay} onClose={() => setWeightDay(null)} />
     </div>
   )
 }

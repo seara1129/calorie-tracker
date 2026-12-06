@@ -84,9 +84,37 @@ export interface Entry extends Nutrients {
   updatedAt: number
 }
 
+/** One weigh-in per day, keyed by the day itself. */
+export interface WeighIn {
+  day: string
+  kg: number
+  createdAt: number
+  updatedAt: number
+}
+
+/** An exercise session. kcal is stored (estimate or the user's own number). */
+export interface Exercise {
+  id: string
+  day: string
+  /** Compendium activity code; absent for "Other". */
+  activityCode?: string
+  name: string
+  minutes: number
+  met?: number
+  /** Body weight the estimate used. */
+  weightKg?: number
+  kcal: number
+  /** true when the user typed the energy instead of using the estimate. */
+  manual: boolean
+  createdAt: number
+  updatedAt: number
+}
+
 export interface SettingsMap {
   targets: Targets
   energyUnit: EnergyUnit
+  /** Add exercise energy to the day's budget (default: shown separately). */
+  exerciseInBudget: boolean
 }
 
 export type SettingKey = keyof SettingsMap
@@ -101,6 +129,8 @@ export const db = new Dexie('calorie-tracker') as Dexie & {
   entries: EntityTable<Entry, 'id'>
   settings: EntityTable<SettingRow, 'key'>
   savedMeals: EntityTable<SavedMeal, 'id'>
+  weights: EntityTable<WeighIn, 'day'>
+  exercises: EntityTable<Exercise, 'id'>
 }
 
 db.version(1).stores({
@@ -112,6 +142,12 @@ db.version(1).stores({
 // v2 (M3): saved meals. Other tables are unchanged, so they aren't repeated.
 db.version(2).stores({
   savedMeals: 'id, name, useCount, lastUsedAt, archived',
+})
+
+// v3 (M4): weigh-ins (keyed by day: one per day) and exercise sessions.
+db.version(3).stores({
+  weights: 'day',
+  exercises: 'id, day, createdAt',
 })
 
 export const newId = () => crypto.randomUUID()

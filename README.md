@@ -33,11 +33,13 @@ Vite's `base` is `/calorie-tracker/` to match the project site URL.
 ```
 src/
   styles/       design tokens (colours sampled from the reference design), fonts, Tailwind
-  db/           Dexie (IndexedDB) schema and data hooks: foods (incl. recipes), entries, saved meals, settings
+  db/           Dexie (IndexedDB) schema and data hooks: foods (incl. recipes), entries, saved meals,
+                weigh-ins, exercise, settings
+  data/met.json MET values for common activities (2024 Adult Compendium of Physical Activities)
   components/   buttons, chips, fields, cards, bottom nav, calorie ring, sheets, toast
   components/add/  add-food screen: search, Recent/Frequent, amount, quick add, food form, recipes, saved meals
-  screens/      Today, History (month calendar), Progress, Settings, onboarding
-  lib/          nutrition maths (kcal/kJ, rescaling), dates (DD/MM, en-AU), routing
+  screens/      Today, History (month calendar), Progress (weight chart, weekly summary), Settings, onboarding
+  lib/          nutrition maths (kcal/kJ, rescaling), weight trend (7-day EMA), dates (DD/MM, en-AU), routing
 public/logo.svg app icon source; PWA icons are generated from it at build time (pwa-assets.config.ts)
 ```
 
@@ -49,18 +51,20 @@ never changes past days, and changing an entry's amount rescales it from that sn
 exports from different devices can be merged later.
 
 Recipes are My Foods items (per serving) that also keep their ingredients; saved meals are groups of items
-logged together. Schema changes go in a new `db.version(n)` in `src/db/db.ts`; Dexie upgrades existing
+logged together. Exercise energy is estimated as MET × latest body weight (kg) × hours, and can be overridden; it only
+raises the day's budget if that setting is on. Weight shows a 7-day exponential moving average as the trend.
+Schema changes go in a new `db.version(n)` in `src/db/db.ts`; Dexie upgrades existing
 devices automatically.
 
 ## Stack
 
-Vite, React, TypeScript, Tailwind CSS v4, Dexie, vite-plugin-pwa (Workbox), lucide icons, self-hosted fonts (Plus Jakarta Sans, Instrument Serif via Fontsource).
+Vite, React, TypeScript, Tailwind CSS v4, Dexie, Recharts, vite-plugin-pwa (Workbox), lucide icons, self-hosted fonts (Plus Jakarta Sans, Instrument Serif via Fontsource).
 
 ## Status
 
 - [x] M1: scaffold, design system, PWA, GitHub Pages deploy
 - [x] M2: data layer, My Foods, quick add, live Today totals, targets, kcal/kJ
 - [x] M3: saved meals, recipes, Recent/Frequent, History calendar
-- [ ] M4: weight and exercise, Progress charts, weekly summary
+- [x] M4: weight and exercise, Progress charts, weekly summary
 - [ ] M5: AFCD food database, barcode scanning
 - [ ] M6: export/import, guardrails, offline testing, polish

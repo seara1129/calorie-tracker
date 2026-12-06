@@ -165,19 +165,21 @@ export function useRecentItems(limit = 6): RecentItem[] | undefined {
   }, [limit])
 }
 
-export interface DayTotal {
-  kcal: number
+export interface DayTotal extends Nutrients {
   count: number
 }
 
-/** Totals per day between two day keys (inclusive), for the History calendar. */
+/** Totals per day between two day keys (inclusive), for History and the weekly summary. */
 export function useDayTotals(from: string, to: string): Record<string, DayTotal> | undefined {
   return useLiveQuery(async () => {
     const rows = await db.entries.where('day').between(from, to, true, true).toArray()
     const out: Record<string, DayTotal> = {}
     for (const e of rows) {
-      const t = (out[e.day] ??= { kcal: 0, count: 0 })
+      const t = (out[e.day] ??= { kcal: 0, protein: 0, carbs: 0, fat: 0, count: 0 })
       t.kcal += e.kcal
+      t.protein += e.protein
+      t.carbs += e.carbs
+      t.fat += e.fat
       t.count += 1
     }
     return out

@@ -24,3 +24,8 @@ export function useTargets(): { targets: Targets; isSet: boolean; loading: boole
 export function useEnergyUnit(): EnergyUnit {
   return useSetting('energyUnit') ?? 'kcal'
 }
+
+/** Whether exercise energy is added to the day's budget. Default off: shown separately. */
+export function useExerciseInBudget(): boolean {
+  return useSetting('exerciseInBudget') ?? false
+}

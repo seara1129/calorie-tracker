@@ -77,6 +77,32 @@ export function NumberInput(props: Omit<TextInputProps, 'type' | 'inputMode'>) {
   return <TextInput type="text" inputMode="decimal" autoComplete="off" enterKeyHint="done" {...props} />
 }
 
+/** On/off switch (44px hit area). On = black track with a lime knob. */
+export function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={() => onChange(!checked)}
+      className="grid h-11 w-14 shrink-0 place-items-center"
+    >
+      <span
+        aria-hidden
+        className={cx('relative h-7 w-12 rounded-full transition-colors duration-200', checked ? 'bg-ink' : 'bg-line')}
+      >
+        <span
+          className={cx(
+            'absolute top-1 left-1 size-5 rounded-full shadow-soft transition-transform duration-200',
+            checked ? 'translate-x-5 bg-lime' : 'bg-card',
+          )}
+        />
+      </span>
+    </button>
+  )
+}
+
 /** Rounded search bar with a magnifier (the reference's search field). */
 export function SearchField({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
   return (

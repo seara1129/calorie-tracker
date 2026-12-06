@@ -34,6 +34,27 @@ const monthYear = new Intl.DateTimeFormat('en-AU', { month: 'long', year: 'numer
 /** "Sunday 6 December" */
 export const formatLongDay = (key: string) => longDay.format(fromDayKey(key))
 
+const shortDay = new Intl.DateTimeFormat('en-AU', { weekday: 'short', day: 'numeric', month: 'short' })
+const dayMonth = new Intl.DateTimeFormat('en-AU', { day: 'numeric', month: 'short' })
+
+/** "Sat 5 Dec" */
+export const formatShortDay = (key: string) => shortDay.format(fromDayKey(key))
+
+/** "5 Dec", from a day key or epoch ms. */
+export const formatDayMonth = (d: string | number) => dayMonth.format(typeof d === 'number' ? new Date(d) : fromDayKey(d))
+
+/** Monday of the week containing a day. */
+export function weekStartOf(key: string): string {
+  const d = fromDayKey(key)
+  return addDays(key, -((d.getDay() + 6) % 7))
+}
+
+/** "30 Nov – 6 Dec" */
+export const formatWeekRange = (start: string) => `${formatDayMonth(start)} – ${formatDayMonth(addDays(start, 6))}`
+
+/** Whole days from a to b (b later = positive). */
+export const daysBetween = (a: string, b: string) => Math.round((fromDayKey(b).getTime() - fromDayKey(a).getTime()) / 86_400_000)
+
 // Months are keyed YYYY-MM.
 export const monthKeyOf = (dayKey: string) => dayKey.slice(0, 7)
 
