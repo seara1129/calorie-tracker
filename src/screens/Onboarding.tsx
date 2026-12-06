@@ -23,17 +23,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
         </button>
       </header>
 
-      <h1 className="mt-8 text-[44px] leading-[1.04] font-medium tracking-[-0.035em]">
-        <span className="block">Eat well,</span>
-        <span className="block text-faint">log it fast,</span>
-        <span className="relative inline-block">
-          <em className="font-serif text-[1.22em] leading-none font-normal tracking-normal italic">no fuss.</em>
-          <svg aria-hidden viewBox="0 0 200 14" className="absolute -bottom-2 left-0 w-full" preserveAspectRatio="none">
-            <path d="M2 9 C 50 3, 120 3, 198 7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-            <path d="M40 12 C 80 9, 130 9, 160 11" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" opacity="0.5" />
-          </svg>
-        </span>
-      </h1>
+      <h1 className="sr-only">Welcome to Calories</h1>
 
       <div aria-label="Highlights" role="list" className="relative mt-10 h-[300px] w-full">
         <div

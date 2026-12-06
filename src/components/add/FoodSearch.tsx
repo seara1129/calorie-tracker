@@ -3,8 +3,9 @@ import { SheetHeader } from '../Sheet'
 import { FoodAvatar } from '../FoodAvatar'
 import { ListRow } from '../ListRow'
 import { SearchField } from '../fields'
-import { Card, Chip, IconButton, SectionHeader, SoonTag } from '../ui'
+import { Card, Chip, IconButton, SectionHeader } from '../ui'
 import type { Food, LoggedItem, SavedMeal } from '../../db/db'
+import { AFCD_CREDIT, searchAfcd, useAfcd, type AfcdFood } from '../../lib/afcd'
 import { useRecentItems } from '../../db/entries'
 import { preferredAmount, refFromFood, useFoodCount, useFrequentFoods, useMyFoods } from '../../db/foods'
 import { mealTotals, useSavedMeals } from '../../db/savedMeals'
@@ -24,6 +25,10 @@ export interface SearchHandlers {
   onQuickAdd: () => void
   onCreateFood: (name?: string) => void
   onCreateRecipe: (name?: string) => void
+  /** A food from the bundled Australian database (saved to My Foods when logged). */
+  onPickDb: (food: AfcdFood) => void
+  onQuickLogDb: (food: AfcdFood) => void
+  onScan: () => void
 }
 
 interface Props extends SearchHandlers {
@@ -84,9 +89,15 @@ export function FoodSearch(p: Props) {
       {p.filter === 'All' && searching && <SearchResults {...p} />}
       {p.filter === 'My Foods' && <FoodList {...p} kind="all" />}
       {p.filter === 'Recipes' && <FoodList {...p} kind="recipes" />}
-      {p.filter === 'Database' && (
-        <p className="px-1 text-[15px] text-muted">The built-in Australian food database (FSANZ AFCD) arrives in a later update.</p>
-      )}
+      {p.filter === 'Database' &&
+        (searching ? (
+          <DbResults {...p} limit={50} exclude={new Set()} />
+        ) : (
+          <p className="px-1 text-[15px] text-muted">
+            Search 1,588 foods from the Australian Food Composition Database. Values are per 100 g, or per 100 mL for drinks.
+            <span className="mt-2 block text-[13px]">{AFCD_CREDIT}</span>
+          </p>
+        ))}
     </div>
   )
 }
@@ -104,7 +115,7 @@ function Home(p: Props) {
       <Card className="divide-y divide-line">
         <ListRow leading={<Zap size={20} strokeWidth={1.8} />} leadingClassName="bg-lime" title="Quick add" subtitle="Just an energy number" onClick={p.onQuickAdd} />
         <ListRow leading={<PencilLine size={20} strokeWidth={1.8} />} title="Create a food" subtitle="From a label, saved to My Foods" onClick={() => p.onCreateFood()} />
-        <ListRow leading={<ScanBarcode size={20} strokeWidth={1.8} />} title="Scan a barcode" subtitle="Online, via Open Food Facts" trailing={<SoonTag />} />
+        <ListRow leading={<ScanBarcode size={20} strokeWidth={1.8} />} title="Scan a barcode" subtitle="Saved barcodes work offline" onClick={p.onScan} />
       </Card>
 
       {recent && recent.length > 0 && (
@@ -180,8 +191,43 @@ function SearchResults(p: Props) {
         </section>
       )}
       {none && <p className="px-1 text-[15px] text-muted">No match in My Foods.</p>}
+      <DbResults
+        {...p}
+        limit={20}
+        exclude={new Set((foods ?? []).filter((f) => f.source === 'afcd' && f.sourceRef).map((f) => f.sourceRef!))}
+      />
       <CreateRows {...p} />
     </>
+  )
+}
+
+/** Matches from the bundled Australian database (minus any already in My Foods). */
+function DbResults(p: Props & { limit: number; exclude: Set<string> }) {
+  const all = useAfcd()
+  if (!all) return null
+  const results = searchAfcd(all, p.query, p.limit + p.exclude.size).filter((f) => !p.exclude.has(f.key)).slice(0, p.limit)
+  if (results.length === 0) return p.filter === 'Database' ? <p className="px-1 text-[15px] text-muted">No match in the database.</p> : null
+
+  return (
+    <section className="flex flex-col gap-3">
+      <SectionHeader title="Australian food database" aside={`${results.length}`} />
+      <Card className="divide-y divide-line">
+        {results.map((f) => (
+          <ListRow
+            key={f.key}
+            wrapTitle
+            leadingBare
+            leading={<FoodAvatar name={f.name} />}
+            title={f.name}
+            subtitle={`per 100 ${f.liquid ? 'mL' : 'g'} · ${formatEnergy(f.kcal, p.energyUnit)}`}
+            onClick={() => p.onPickDb(f)}
+            ariaLabel={`${f.name}: choose amount`}
+            trailing={<LogButton name={f.name} onClick={() => p.onQuickLogDb(f)} />}
+          />
+        ))}
+      </Card>
+      <p className="px-1 text-[13px] text-muted">{AFCD_CREDIT}</p>
+    </section>
   )
 }
 

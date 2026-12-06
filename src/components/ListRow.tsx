@@ -55,10 +55,12 @@ interface Props {
   onClick?: () => void
   ariaLabel?: string
   compact?: boolean
+  /** Let long titles wrap to two lines instead of truncating (database food names). */
+  wrapTitle?: boolean
 }
 
 /** Row: circular leading mark, name with grey subtitle, right-aligned value, optional trailing control. */
-export function ListRow({ leading, leadingClassName, leadingBare, title, subtitle, value, trailing, onClick, ariaLabel, compact }: Props) {
+export function ListRow({ leading, leadingClassName, leadingBare, title, subtitle, value, trailing, onClick, ariaLabel, compact, wrapTitle }: Props) {
   const lead = leadingBare ? (
     leading
   ) : (
@@ -71,7 +73,7 @@ export function ListRow({ leading, leadingClassName, leadingBare, title, subtitl
     <>
       {lead}
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[16px] leading-snug font-semibold">{title}</span>
+        <span className={cx('text-[16px] leading-snug font-semibold', wrapTitle ? 'line-clamp-2' : 'block truncate')}>{title}</span>
         {subtitle && <span className="block truncate text-[14px] text-muted">{subtitle}</span>}
       </span>
       {value !== undefined && <span className="tnum shrink-0 text-[15px] font-medium">{value}</span>}

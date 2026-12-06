@@ -9,21 +9,38 @@ import { FoodSearch, type Filter } from './FoodSearch'
 import { QuickForm } from './QuickForm'
 import { RecipeEditor } from './RecipeEditor'
 import { EditSavedMealPane, SavedMealPane } from './SavedMealPanes'
+import { BarcodeScanner } from './BarcodeScanner'
 import type { Entry, Food, SavedMeal } from '../../db/db'
 import { logFood, logItems, logQuick, undoLog } from '../../db/entries'
-import { archiveFood, createFood, preferredAmount, refFromFood, restoreFood, updateFood, useFood } from '../../db/foods'
+import {
+  archiveFood,
+  createFood,
+  ensureFood,
+  findSaved,
+  preferredAmount,
+  refFromFood,
+  restoreFood,
+  updateFood,
+  useFood,
+  type FoodInput,
+} from '../../db/foods'
+import { AFCD_CREDIT, afcdToFoodInput, type AfcdFood } from '../../lib/afcd'
+import { OFF_CREDIT, lookupBarcode } from '../../lib/openFoodFacts'
 import { logSavedMeal, undoSavedMeal } from '../../db/savedMeals'
 import { useEnergyUnit } from '../../db/settings'
 import { formatDMY, relativeDayLabel, todayKey } from '../../lib/dates'
 import { mealLabel, type MealId } from '../../lib/meals'
-import { describeBasis, formatEnergy, type AmountUnit } from '../../lib/nutrition'
+import { describeBasis, formatEnergy, type AmountUnit, type FoodRef } from '../../lib/nutrition'
 
 type Amount = { amount: number; unit: AmountUnit }
 
 type View =
   | { name: 'search' }
   | { name: 'quick' }
-  | { name: 'create'; initialName?: string }
+  | { name: 'create'; initialName?: string; draft?: Partial<FoodInput>; note?: string }
+  | { name: 'log-db'; food: AfcdFood }
+  | { name: 'scan' }
+  | { name: 'lookup'; code: string }
   | { name: 'log'; foodId: string; amount?: Amount }
   | { name: 'edit'; foodId: string }
   | { name: 'recipe'; foodId?: string; initialName?: string }
@@ -82,6 +99,48 @@ export function AddFoodSheet({ open, day, initialMeal, onClose }: Props) {
     added(saved.name, m, () => undoSavedMeal(saved, entries))
   }
 
+  // Database foods go into My Foods when first logged; after that they behave like any saved food.
+  const pickDb = async (f: AfcdFood) => {
+    const saved = await findSaved({ source: 'afcd', sourceRef: f.key })
+    setView(saved ? { name: 'log', foodId: saved.id } : { name: 'log-db', food: f })
+  }
+
+  const quickLogDb = async (f: AfcdFood) => {
+    const food = await ensureFood(afcdToFoodInput(f))
+    const entry = await logFood(food, day, meal, 100, food.unit)
+    added(food.name, meal, () => undoLog(entry))
+  }
+
+  /** Scanned or typed barcode: My Foods first (works offline), then Open Food Facts, else the label. */
+  const handleCode = async (code: string) => {
+    setView({ name: 'lookup', code })
+    const saved = await findSaved({ barcode: code })
+    if (saved) {
+      toast({ message: `Found ${saved.name} in My Foods` })
+      setView({ name: 'log', foodId: saved.id })
+      return
+    }
+    const r = await lookupBarcode(code)
+    const later = 'Once saved, this barcode works offline.'
+    if (r.status === 'found') {
+      setView({
+        name: 'create',
+        draft: r.draft,
+        note: r.hasNutrition
+          ? 'From Open Food Facts. Check it against the label, then save.'
+          : `Open Food Facts knows this product but not its nutrition. Enter it from the label. ${later}`,
+      })
+    } else {
+      const why =
+        r.status === 'not-found'
+          ? 'Not found on Open Food Facts.'
+          : r.status === 'offline'
+            ? 'You’re offline.'
+            : 'Couldn’t reach Open Food Facts.'
+      setView({ name: 'create', draft: { source: 'custom', barcode: code }, note: `${why} Enter it from the label. ${later}` })
+    }
+  }
+
   return (
     <Sheet open={open} onClose={onClose} labelledBy={TITLE_ID} full>
       <div ref={contentRef} className="flex flex-col">
@@ -108,6 +167,41 @@ export function AddFoodSheet({ open, day, initialMeal, onClose }: Props) {
             onQuickAdd={() => setView({ name: 'quick' })}
             onCreateFood={(name) => setView({ name: 'create', initialName: name })}
             onCreateRecipe={(name) => setView({ name: 'recipe', initialName: name })}
+            onPickDb={(f) => void pickDb(f)}
+            onQuickLogDb={(f) => void quickLogDb(f)}
+            onScan={() => setView({ name: 'scan' })}
+          />
+        )}
+
+        {view.name === 'scan' && (
+          <Pane>
+            <SheetHeader id={TITLE_ID} onBack={toSearch} onClose={onClose} title={<>Scan a <Accent>barcode</Accent></>} />
+            <BarcodeScanner onCode={(code) => void handleCode(code)} />
+          </Pane>
+        )}
+
+        {view.name === 'lookup' && (
+          <Pane>
+            <SheetHeader id={TITLE_ID} onBack={() => setView({ name: 'scan' })} onClose={onClose} title={<>Looking <Accent>up</Accent></>} />
+            <p role="status" className="px-1 text-[15px] text-muted motion-safe:animate-pulse">
+              Checking My Foods and Open Food Facts for {view.code}…
+            </p>
+          </Pane>
+        )}
+
+        {view.name === 'log-db' && (
+          <DbLogPane
+            food={view.food}
+            meal={meal}
+            dayNote={dayNote}
+            onBack={toSearch}
+            onClose={onClose}
+            onLog={async (values) => {
+              const food = await ensureFood(afcdToFoodInput(view.food))
+              const entry = await logFood(food, day, values.meal, values.amount, values.unit)
+              onClose()
+              added(food.name, values.meal, () => undoLog(entry))
+            }}
           />
         )}
 
@@ -131,17 +225,32 @@ export function AddFoodSheet({ open, day, initialMeal, onClose }: Props) {
 
         {view.name === 'create' && (
           <Pane>
-            <SheetHeader id={TITLE_ID} onBack={toSearch} onClose={onClose} title={<>New <Accent>food</Accent></>} />
+            <SheetHeader
+              id={TITLE_ID}
+              onBack={view.draft?.barcode ? () => setView({ name: 'scan' }) : toSearch}
+              onClose={onClose}
+              title={<>New <Accent>food</Accent></>}
+            />
+            {(view.note || view.draft?.barcode) && (
+              <p className="-mt-3 rounded-2xl bg-sage px-4 py-3 text-[14px]">
+                {view.note}
+                {view.draft?.barcode && <span className="tnum mt-1 block text-muted">Barcode {view.draft.barcode}</span>}
+              </p>
+            )}
             <FoodForm
+              key={view.draft?.barcode ?? 'new'}
               energyUnit={energyUnit}
               initialName={view.initialName}
+              draft={view.draft}
               submitLabel="Save food"
               onSubmit={async (input) => {
-                const food = await createFood(input)
+                const d = view.draft
+                const food = await createFood({ ...input, source: d?.source ?? 'custom', sourceRef: d?.sourceRef, barcode: d?.barcode })
                 toast({ message: `Saved ${food.name} to My Foods` })
                 setView({ name: 'log', foodId: food.id })
               }}
             />
+            {view.draft?.source === 'off' && <p className="px-1 text-[13px] text-muted">{OFF_CREDIT}</p>}
           </Pane>
         )}
 
@@ -272,6 +381,34 @@ function LogPane({ foodId, amount, meal, dayNote, onBack, onClose, onEdit, onLog
         submitLabel={logLabel}
         onSubmit={(values) => onLog(food, values)}
       />
+    </Pane>
+  )
+}
+
+interface DbLogPaneProps {
+  food: AfcdFood
+  meal: MealId
+  dayNote?: string
+  onBack: () => void
+  onClose: () => void
+  onLog: (values: AmountValues) => void
+}
+
+/** Amount screen for a database food that isn't in My Foods yet. */
+function DbLogPane({ food, meal, dayNote, onBack, onClose, onLog }: DbLogPaneProps) {
+  const energyUnit = useEnergyUnit()
+  const input = afcdToFoodInput(food)
+  const ref: FoodRef = { basis: 'per100', unit: input.unit, per: { kcal: food.kcal, protein: food.protein, carbs: food.carbs, fat: food.fat } }
+
+  return (
+    <Pane>
+      <SheetHeader id={TITLE_ID} onBack={onBack} onClose={onClose} title={food.name} />
+      <p className="-mt-3 px-1 text-[14px] text-muted">
+        {formatEnergy(food.kcal, energyUnit)} {describeBasis(ref)} · FSANZ database
+        {dayNote ? ` · ${dayNote}` : ''}
+      </p>
+      <AmountForm foodRef={ref} energyUnit={energyUnit} initial={{ amount: 100, unit: input.unit, meal }} submitLabel={logLabel} onSubmit={onLog} />
+      <p className="px-1 text-[13px] text-muted">Logging saves it to My Foods, so next time it’s one tap and works offline. {AFCD_CREDIT}.</p>
     </Pane>
   )
 }

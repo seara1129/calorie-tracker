@@ -54,6 +54,31 @@ export const createRecipe = (name: string, servings: number, ingredients: ItemSn
 export const updateRecipe = (id: string, name: string, servings: number, ingredients: ItemSnapshot[]) =>
   updateFood(id, recipeInput(name, servings, ingredients))
 
+/** The My Foods item already saved from a database or barcode, if any (restored if it was removed). */
+export async function findSaved(input: Pick<FoodInput, 'source' | 'sourceRef' | 'barcode'>): Promise<Food | undefined> {
+  let found: Food | undefined
+  if (input.source && input.sourceRef) found = await db.foods.where('[source+sourceRef]').equals([input.source, input.sourceRef]).first()
+  if (!found && input.barcode) found = await db.foods.where('barcode').anyOf(barcodeVariants(input.barcode)).first()
+  if (found?.archived) {
+    await restoreFood(found.id)
+    found = { ...found, archived: 0 }
+  }
+  return found
+}
+
+/** Save a food from another source to My Foods unless it's already there. */
+export async function ensureFood(input: FoodInput): Promise<Food> {
+  return (await findSaved(input)) ?? (await createFood(input))
+}
+
+/** UPC-A (12 digits) and the same code as EAN-13 with a leading 0 are one product. */
+export function barcodeVariants(code: string): string[] {
+  const c = code.replace(/\D/g, '')
+  if (c.length === 12) return [c, `0${c}`]
+  if (c.length === 13 && c.startsWith('0')) return [c, c.slice(1)]
+  return [c]
+}
+
 /** Remove from My Foods. Logged entries keep their own snapshot, so history is unaffected. */
 export async function archiveFood(id: string) {
   await db.foods.update(id, { archived: 1, updatedAt: Date.now() })

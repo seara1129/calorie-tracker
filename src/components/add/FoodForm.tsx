@@ -8,6 +8,8 @@ import { fromKcal, toKcal, type Basis, type EnergyUnit, type MeasureUnit } from 
 interface Props {
   energyUnit: EnergyUnit
   food?: Food
+  /** Pre-filled values to review, e.g. from Open Food Facts. */
+  draft?: Partial<FoodInput>
   initialName?: string
   submitLabel: string
   onSubmit: (input: FoodInput) => void
@@ -20,18 +22,19 @@ type Key = 'name' | 'servingSize' | 'energy' | 'protein' | 'carbs' | 'fat'
 const MAX_KCAL_PER_100 = 950
 
 /** Create or edit a My Foods item. Values can be typed per 100 g/ml or per serving, in kcal or kJ. */
-export function FoodForm({ energyUnit, food, initialName, submitLabel, onSubmit, footer }: Props) {
-  const [name, setName] = useState(food?.name ?? initialName ?? '')
-  const [basis, setBasis] = useState<Basis>(food?.basis ?? 'per100')
-  const [unit, setUnit] = useState<MeasureUnit>(food?.unit ?? 'g')
-  const [servingSize, setServingSize] = useState(numberText(food?.servingSize))
-  const [servingName, setServingName] = useState(food?.servingName ?? '')
+export function FoodForm({ energyUnit, food, draft, initialName, submitLabel, onSubmit, footer }: Props) {
+  const src: Partial<FoodInput> | undefined = food ?? draft
+  const [name, setName] = useState(src?.name ?? initialName ?? '')
+  const [basis, setBasis] = useState<Basis>(src?.basis ?? 'per100')
+  const [unit, setUnit] = useState<MeasureUnit>(src?.unit ?? 'g')
+  const [servingSize, setServingSize] = useState(numberText(src?.servingSize))
+  const [servingName, setServingName] = useState(src?.servingName ?? '')
   const [eUnit, setEUnit] = useState<EnergyUnit>(energyUnit)
-  const [energy, setEnergy] = useState(food ? numberText(fromKcal(food.kcal, energyUnit), 0) : '')
+  const [energy, setEnergy] = useState(src?.kcal !== undefined ? numberText(fromKcal(src.kcal, energyUnit), 0) : '')
   const [macros, setMacros] = useState({
-    protein: numberText(food?.protein, 1),
-    carbs: numberText(food?.carbs, 1),
-    fat: numberText(food?.fat, 1),
+    protein: numberText(src?.protein, 1),
+    carbs: numberText(src?.carbs, 1),
+    fat: numberText(src?.fat, 1),
   })
   const [errors, setErrors] = useState<Partial<Record<Key, string>>>({})
 

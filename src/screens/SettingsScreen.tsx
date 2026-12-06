@@ -95,10 +95,40 @@ export function SettingsScreen() {
             subtitle="No account, no server. Data stays on this device."
           />
         </Card>
-        <p className="px-1 text-[13px] text-muted">
-          Exercise estimates use MET values from the 2024 Adult Compendium of Physical Activities (pacompendium.com):
-          MET × body weight × hours.
-        </p>
+        <div className="flex flex-col gap-2.5 px-1 text-[13px] text-muted">
+          <h3 className="text-[14px] font-semibold text-ink">Data sources</h3>
+          <p>
+            <span className="font-medium text-ink">Food database:</span> Australian Food Composition Database – Release 3 (December 2025).
+            © Food Standards Australia New Zealand, used under{' '}
+            <a className="underline underline-offset-2" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">
+              CC BY 4.0
+            </a>
+            . Energy converted from kJ; values per 100 g, or per 100 mL for drinks. FSANZ does not endorse this app.{' '}
+            <a
+              className="underline underline-offset-2"
+              href="https://www.foodstandards.gov.au/science-data/food-nutrient-databases/afcd"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              About the AFCD
+            </a>
+          </p>
+          <p>
+            <span className="font-medium text-ink">Barcodes:</span> product data from{' '}
+            <a className="underline underline-offset-2" href="https://world.openfoodfacts.org" target="_blank" rel="noopener noreferrer">
+              Open Food Facts
+            </a>
+            , available under the{' '}
+            <a className="underline underline-offset-2" href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer">
+              Open Database License
+            </a>
+            . Only the barcode is sent, and only when you scan a new product.
+          </p>
+          <p>
+            <span className="font-medium text-ink">Exercise:</span> MET values from the 2024 Adult Compendium of Physical Activities
+            (pacompendium.com); estimates are MET × body weight × hours.
+          </p>
+        </div>
       </section>
 
       <TargetsSheet open={editingTargets} onClose={() => setEditingTargets(false)} />
