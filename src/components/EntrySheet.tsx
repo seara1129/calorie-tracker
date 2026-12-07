@@ -64,7 +64,7 @@ export function EntrySheet({ entry, onClose }: Props) {
               initial={{ amount: entry.amount, unit: entry.amountUnit, meal: entry.meal }}
               submitLabel={() => 'Save changes'}
               onSubmit={async (values) => {
-                await updateEntry(entry, { amount: values.amount, amountUnit: values.unit, meal: values.meal })
+                await updateEntry(entry, { amount: values.amount, amountUnit: values.unit, meal: values.meal, serving: values.serving })
                 onClose()
                 toast({ message: 'Entry updated' })
               }}

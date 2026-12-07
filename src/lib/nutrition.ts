@@ -17,15 +17,25 @@ export type Basis = 'per100' | 'serving'
 export type MeasureUnit = 'g' | 'ml'
 export type AmountUnit = MeasureUnit | 'serving'
 
+/** A household measure, e.g. "medium apple" = 166 g, or "cup" = 250 mL for a drink. */
+export interface Measure {
+  name: string
+  /** Grams, or mL for foods measured in mL. */
+  size: number
+}
+
 /**
  * Enough of a food to rescale an entry later, even if the food is edited or removed.
  * `per` holds nutrients per 100 g/ml (basis per100) or per serving (basis serving).
+ * `servingSize`/`servingName` is the serving in use; `measures` are the sizes to choose from
+ * (database foods), and the serving is normally one of them.
  */
 export interface FoodRef {
   basis: Basis
   unit: MeasureUnit
   servingSize?: number
   servingName?: string
+  measures?: Measure[]
   per: Nutrients
 }
 
@@ -88,6 +98,25 @@ export function convertAmount(ref: FoodRef, amount: number, from: AmountUnit, to
   return round(amount / size, 2)
 }
 
+/** The same food with a different serving (one of its measures). */
+export const withServing = (ref: FoodRef, serving: Measure): FoodRef => ({ ...ref, servingSize: serving.size, servingName: serving.name })
+
+/** The current serving as a measure, if the food has one. */
+export function currentServing(ref: FoodRef): Measure | null {
+  return ref.servingSize && ref.servingSize > 0 ? { name: ref.servingName?.trim() || 'serving', size: ref.servingSize } : null
+}
+
+export const sameMeasure = (a: Measure | null | undefined, b: Measure | null | undefined) =>
+  !!a && !!b && a.name === b.name && a.size === b.size
+
+/** Sizes to choose from: the food's measures, plus its current serving if that isn't one of them. */
+export function servingChoices(ref: FoodRef): Measure[] {
+  const list = [...(ref.measures ?? [])]
+  const current = currentServing(ref)
+  if (current && !list.some((m) => sameMeasure(m, current))) list.push(current)
+  return list.sort((a, b) => a.size - b.size)
+}
+
 export function round(n: number, digits = 0) {
   const f = 10 ** digits
   return Math.round(n * f) / f
@@ -106,18 +135,55 @@ export const formatEnergy = (kcal: number, unit: EnergyUnit) => `${energyNumber(
 /** Grams with one decimal below 10, whole above: "4.5 g", "32 g". */
 export const formatGrams = (g: number) => `${g < 10 ? fmt1.format(g) : fmt0.format(g)} g`
 
-/** "1 serving (30 g)", "1½ slices", "150 g". */
+/** A size in the food's unit, one decimal below 10: "166 g", "7.5 g", "250 ml" (no line break before the unit). */
+export const formatSize = (size: number, unit: MeasureUnit) => `${size < 10 ? fmt1.format(size) : fmt0.format(size)}\u00a0${unit}`
+
+const IRREGULAR: Record<string, string> = { leaf: 'leaves', loaf: 'loaves', half: 'halves', potato: 'potatoes', tomato: 'tomatoes', mango: 'mangoes' }
+
+function pluralWord(word: string): string {
+  if (word.includes('/')) return word.split('/').map(pluralWord).join('/')
+  const lower = word.toLowerCase()
+  if (IRREGULAR[lower]) return IRREGULAR[lower]
+  if (/[^aeiou]y$/i.test(word)) return `${word.slice(0, -1)}ies`
+  if (/(ss|sh|ch|x|z)$/i.test(word)) return `${word}es`
+  if (/s$/i.test(word)) return word
+  return `${word}s`
+}
+
+/**
+ * "medium apple" → "medium apples", "cup, sliced" → "cups, sliced", "bun or roll" → "buns or rolls".
+ * Names that start with a number ("1/2 cup") aren't touched.
+ */
+export function pluralise(name: string): string {
+  const comma = name.indexOf(',')
+  const head = comma < 0 ? name : name.slice(0, comma)
+  const tail = comma < 0 ? '' : name.slice(comma)
+  const words = head.split(' ')
+  const last = words.length - 1
+  return words.map((w, i) => (i === last || (words[i + 1] === 'or' && i + 2 === last) ? pluralWord(w) : w)).join(' ') + tail
+}
+
+/** "1 medium apple (166 g)", "5 medium strawberries (95 g)", "1 serving", "150 g". */
 export function formatAmount(ref: FoodRef, amount: number, unit: AmountUnit): string {
   if (unit !== 'serving') return `${fmt0.format(amount)} ${unit}`
   const count = fmt2.format(amount)
-  const noun = ref.servingName?.trim() || (amount === 1 ? 'serving' : 'servings')
-  const size = ref.servingSize ? ` (${fmt0.format(amount * ref.servingSize)} ${ref.unit})` : ''
+  const name = ref.servingName?.trim() || 'serving'
+  const noun = /^\d/.test(name) ? `× ${name}` : amount === 1 ? name : pluralise(name)
+  const size = ref.servingSize ? ` (${formatSize(amount * ref.servingSize, ref.unit)})` : ''
   return `${count} ${noun}${size}`
 }
 
 /** "per 100 g" or "per serving (30 g)". */
 export function describeBasis(ref: FoodRef): string {
-  if (ref.basis === 'per100') return `per 100 ${ref.unit}`
+  if (ref.basis === 'per100') return `per 100\u00a0${ref.unit}`
   const name = ref.servingName?.trim() || 'serving'
-  return ref.servingSize ? `per ${name} (${fmt0.format(ref.servingSize)} ${ref.unit})` : `per ${name}`
+  return ref.servingSize ? `per ${name} (${formatSize(ref.servingSize, ref.unit)})` : `per ${name}`
+}
+
+/** "86 kcal per medium apple (166 g) · 52 kcal per 100 g" for a database food with sizes, else "250 kcal per 100 g". */
+export function describeEnergy(ref: FoodRef, unit: EnergyUnit): string {
+  const s = currentServing(ref)
+  const per100 = `${formatEnergy(ref.per.kcal, unit)} ${describeBasis(ref)}`
+  if (ref.basis !== 'per100' || !s || !ref.measures?.length) return per100
+  return `${formatEnergy((ref.per.kcal * s.size) / 100, unit)} per ${s.name} (${formatSize(s.size, ref.unit)}) · ${per100}`
 }

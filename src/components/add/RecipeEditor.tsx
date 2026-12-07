@@ -11,7 +11,7 @@ import { Card, GhostButton, PrimaryButton, SectionHeader } from '../ui'
 import type { Food, ItemSnapshot } from '../../db/db'
 import { archiveFood, createRecipe, refFromFood, restoreFood, updateRecipe, useMyFoods } from '../../db/foods'
 import { summariseRecipe } from '../../lib/recipes'
-import { describeBasis, formatAmount, formatEnergy, totalsOf, unitsFor, type EnergyUnit } from '../../lib/nutrition'
+import { describeBasis, formatAmount, formatEnergy, totalsOf, unitsFor, withServing, type EnergyUnit } from '../../lib/nutrition'
 import { formatInt } from '../../lib/format'
 
 type Mode = { name: 'main' } | { name: 'pick' } | { name: 'amount'; index: number | null; item: ItemSnapshot }
@@ -27,10 +27,10 @@ interface Props {
   onRemoved?: () => void
 }
 
-/** Ingredients are added by weight where the food allows it. */
+/** Ingredients start at one usual size for database foods ("1 medium onion"), else by weight where possible. */
 function startingAmount(food: Food): ItemSnapshot {
   const ref = refFromFood(food)
-  const byWeight = unitsFor(ref).includes(ref.unit)
+  const byWeight = !(food.measures?.length && ref.servingSize) && unitsFor(ref).includes(ref.unit)
   return { name: food.name, foodId: food.id, ref, amount: byWeight ? 100 : 1, amountUnit: byWeight ? ref.unit : 'serving' }
 }
 
@@ -108,8 +108,8 @@ export function RecipeEditor({ titleId, recipe, initialName, energyUnit, onBack,
           showMeal={false}
           initial={{ amount: item.amount, unit: item.amountUnit, meal: 'snacks' }}
           submitLabel={() => (index === null ? 'Add to recipe' : 'Update amount')}
-          onSubmit={({ amount, unit }) => {
-            const next = { ...item, amount, amountUnit: unit }
+          onSubmit={({ amount, unit, serving }) => {
+            const next = { ...item, amount, amountUnit: unit, ref: serving ? withServing(item.ref, serving) : item.ref }
             setIngredients((list) => (index === null ? [...list, next] : list.map((x, i) => (i === index ? next : x))))
             setErrors((er) => ({ ...er, ingredients: undefined }))
             setMode({ name: 'main' })

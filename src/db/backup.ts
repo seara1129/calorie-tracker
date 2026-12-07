@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type Entry, type Exercise, type Food, type ItemSnapshot, type SavedMeal, type SettingRow, type WeighIn } from './db'
 import { isDayKey, todayKey } from '../lib/dates'
 import { MEALS } from '../lib/meals'
-import type { FoodRef, Nutrients } from '../lib/nutrition'
+import type { FoodRef, Measure, Nutrients } from '../lib/nutrition'
 import { prefs } from '../lib/storage'
 
 /**
@@ -140,6 +140,12 @@ function nutrients(v: Record<string, unknown>): Nutrients | null {
   return { kcal: kcal as number, protein: protein as number, carbs: carbs as number, fat: fat as number }
 }
 
+/** Serving sizes; bad items are dropped. Undefined when there's no list at all. */
+function measures(v: unknown): Measure[] | undefined {
+  if (!Array.isArray(v)) return undefined
+  return v.flatMap((m) => (isObj(m) && isStr(m.name) && m.name.trim() && isNum(m.size) && m.size > 0 ? [{ name: m.name, size: m.size }] : []))
+}
+
 function foodRef(v: unknown): FoodRef | null {
   if (!isObj(v) || !isObj(v.per)) return null
   if (v.basis !== 'per100' && v.basis !== 'serving') return null
@@ -151,6 +157,7 @@ function foodRef(v: unknown): FoodRef | null {
     unit: v.unit,
     servingSize: isNum(v.servingSize) && v.servingSize > 0 ? v.servingSize : undefined,
     servingName: isStr(v.servingName) ? v.servingName : undefined,
+    ...(measures(v.measures)?.length ? { measures: measures(v.measures) } : {}),
     per,
   }
 }
@@ -191,6 +198,7 @@ function food(v: unknown): Food | null {
     unit: v.unit,
     servingSize: isNum(v.servingSize) && v.servingSize > 0 ? v.servingSize : undefined,
     servingName: isStr(v.servingName) ? v.servingName : undefined,
+    measures: measures(v.measures),
     source,
     sourceRef: isStr(v.sourceRef) ? v.sourceRef : undefined,
     barcode: isStr(v.barcode) ? v.barcode : undefined,

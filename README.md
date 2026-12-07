@@ -49,18 +49,28 @@ app once so it caches itself, stop the preview server, then reload (or use DevTo
 
 The built-in database is the FSANZ **Australian Food Composition Database – Release 3** (December 2025), converted
 to `src/data/afcd.json` (1,588 foods: name, kcal, protein, carbs, fat per 100 g, or per 100 mL for drinks).
-© Food Standards Australia New Zealand, used under CC BY 4.0; FSANZ does not endorse this app.
+Serving sizes come from FSANZ **AUSNUT 2023 – Food measures**: 1,237 foods have household sizes such as
+"medium apple (166 g)", "medium strawberry (19 g)" or "cup (250 ml)", and log as a count of one size.
+Both © Food Standards Australia New Zealand, used under CC BY 4.0; FSANZ does not endorse this app.
 
 To regenerate it (for example when a new release comes out):
 
 1. Download **Nutrient profiles (Excel)** from
    https://www.foodstandards.gov.au/science-data/food-nutrient-databases/afcd/data-files into `data-source/`
    (the folder is gitignored).
-2. Run `npm run afcd` (or `node scripts/convert-afcd.ts "data-source/<file>.xlsx"` for a different file name).
+2. Download **AUSNUT 2023 – Food measures** from
+   https://www.foodstandards.gov.au/science-data/food-nutrient-databases/ausnut/food-measures into `data-source/` too.
+   It's optional: without it, foods convert with no serving sizes.
+3. Run `npm run afcd` (or `node scripts/convert-afcd.ts "<nutrients.xlsx>" "<measures.xlsx>"` for other file names).
 
 The script finds columns by their header text. It uses *Energy with dietary fibre, equated (kJ)* (the basis Australian
 labels use) converted at 1 kcal = 4.184 kJ, and *Available carbohydrate, with sugar alcohols*. Foods on the
 "Liquids only per 100 mL" sheet use those values so drinks log in ml.
+
+Measures join on the public food key. Unit-conversion rows are skipped; density rows add a cup where a food has none
+(always 250 ml for drinks). A food with no measures borrows whole-item sizes ("apple", "potato") from a sibling that
+differs only in variety and is cooked the same way. Each food keeps up to 8 sizes, with a usual one (medium or regular
+where there is one) as the default.
 
 A database food is saved to My Foods the first time you log it, so it works offline and logs in one tap after that.
 

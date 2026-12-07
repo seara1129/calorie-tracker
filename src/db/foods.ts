@@ -4,7 +4,7 @@ import { defaultAmount, unitsFor, type AmountUnit, type FoodRef } from '../lib/n
 import { summariseRecipe } from '../lib/recipes'
 
 export type FoodInput = Pick<Food, 'name' | 'basis' | 'unit' | 'servingSize' | 'servingName' | 'kcal' | 'protein' | 'carbs' | 'fat'> &
-  Partial<Pick<Food, 'source' | 'sourceRef' | 'barcode' | 'recipe'>>
+  Partial<Pick<Food, 'source' | 'sourceRef' | 'barcode' | 'recipe' | 'measures'>>
 
 export async function createFood(input: FoodInput): Promise<Food> {
   const now = Date.now()
@@ -94,6 +94,7 @@ export function refFromFood(food: Food): FoodRef {
     unit: food.unit,
     servingSize: food.servingSize,
     servingName: food.servingName,
+    ...(food.measures?.length ? { measures: food.measures } : {}),
     per: { kcal: food.kcal, protein: food.protein, carbs: food.carbs, fat: food.fat },
   }
 }

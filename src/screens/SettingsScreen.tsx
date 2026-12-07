@@ -166,6 +166,18 @@ export function SettingsScreen() {
             </a>
           </p>
           <p>
+            <span className="font-medium text-ink">Serving sizes:</span> AUSNUT 2023 – Food measures. © Food Standards Australia New
+            Zealand, used under CC BY 4.0. Sizes like “medium apple” are typical weights; a few foods share them with a close variety.{' '}
+            <a
+              className="underline underline-offset-2"
+              href="https://www.foodstandards.gov.au/science-data/food-nutrient-databases/ausnut/food-measures"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              About the food measures
+            </a>
+          </p>
+          <p>
             <span className="font-medium text-ink">Barcodes:</span> product data from{' '}
             <a className="underline underline-offset-2" href="https://world.openfoodfacts.org" target="_blank" rel="noopener noreferrer">
               Open Food Facts

@@ -24,15 +24,15 @@ import {
   useFood,
   type FoodInput,
 } from '../../db/foods'
-import { AFCD_CREDIT, afcdToFoodInput, type AfcdFood } from '../../lib/afcd'
+import { AFCD_CREDIT, addMissingMeasures, afcdToFoodInput, type AfcdFood } from '../../lib/afcd'
 import { OFF_CREDIT, lookupBarcode } from '../../lib/openFoodFacts'
 import { logSavedMeal, undoSavedMeal } from '../../db/savedMeals'
 import { useEnergyUnit } from '../../db/settings'
 import { formatDMY, relativeDayLabel, todayKey } from '../../lib/dates'
 import { mealLabel, type MealId } from '../../lib/meals'
-import { describeBasis, formatEnergy, type AmountUnit, type FoodRef } from '../../lib/nutrition'
+import { describeEnergy, withServing, type AmountUnit, type FoodRef, type Measure } from '../../lib/nutrition'
 
-type Amount = { amount: number; unit: AmountUnit }
+type Amount = { amount: number; unit: AmountUnit; serving?: Measure | null }
 
 type View =
   | { name: 'search' }
@@ -69,6 +69,11 @@ export function AddFoodSheet({ open, day, initialMeal, onClose }: Props) {
   const toast = useToast()
   const contentRef = useRef<HTMLDivElement>(null)
   const firstView = useRef(true)
+
+  // Database foods saved before serving sizes existed get them now.
+  useEffect(() => {
+    if (open) void addMissingMeasures().catch(() => undefined)
+  }, [open])
 
   // New view: scroll to top and move focus to its title so screen readers follow along.
   useEffect(() => {
@@ -107,7 +112,8 @@ export function AddFoodSheet({ open, day, initialMeal, onClose }: Props) {
 
   const quickLogDb = async (f: AfcdFood) => {
     const food = await ensureFood(afcdToFoodInput(f))
-    const entry = await logFood(food, day, meal, 100, food.unit)
+    const { amount, unit } = preferredAmount(food)
+    const entry = await logFood(food, day, meal, amount, unit)
     added(food.name, meal, () => undoLog(entry))
   }
 
@@ -198,7 +204,7 @@ export function AddFoodSheet({ open, day, initialMeal, onClose }: Props) {
             onClose={onClose}
             onLog={async (values) => {
               const food = await ensureFood(afcdToFoodInput(view.food))
-              const entry = await logFood(food, day, values.meal, values.amount, values.unit)
+              const entry = await logFood(food, day, values.meal, values.amount, values.unit, values.serving)
               onClose()
               added(food.name, values.meal, () => undoLog(entry))
             }}
@@ -264,7 +270,7 @@ export function AddFoodSheet({ open, day, initialMeal, onClose }: Props) {
             onClose={onClose}
             onEdit={(food) => setView(food.source === 'recipe' ? { name: 'recipe', foodId: food.id } : { name: 'edit', foodId: food.id })}
             onLog={async (food, values) => {
-              const entry = await logFood(food, day, values.meal, values.amount, values.unit)
+              const entry = await logFood(food, day, values.meal, values.amount, values.unit, values.serving)
               onClose()
               added(food.name, values.meal, () => undoLog(entry))
             }}
@@ -353,7 +359,8 @@ function LogPane({ foodId, amount, meal, dayNote, onBack, onClose, onEdit, onLog
   const food = useFood(foodId)
   const energyUnit = useEnergyUnit()
   if (!food) return null
-  const ref = refFromFood(food)
+  // "Log again" from Recent keeps the size it was logged in.
+  const ref = amount?.serving && food.measures?.length ? withServing(refFromFood(food), amount.serving) : refFromFood(food)
 
   return (
     <Pane>
@@ -370,7 +377,7 @@ function LogPane({ foodId, amount, meal, dayNote, onBack, onClose, onEdit, onLog
       />
       <p className="-mt-3 px-1 text-[14px] text-muted">
         {food.source === 'recipe' ? 'Recipe · ' : ''}
-        {formatEnergy(food.kcal, energyUnit)} {describeBasis(ref)}
+        {describeEnergy(ref, energyUnit)}
         {dayNote ? ` · ${dayNote}` : ''}
       </p>
       <AmountForm
@@ -398,16 +405,24 @@ interface DbLogPaneProps {
 function DbLogPane({ food, meal, dayNote, onBack, onClose, onLog }: DbLogPaneProps) {
   const energyUnit = useEnergyUnit()
   const input = afcdToFoodInput(food)
-  const ref: FoodRef = { basis: 'per100', unit: input.unit, per: { kcal: food.kcal, protein: food.protein, carbs: food.carbs, fat: food.fat } }
+  const ref: FoodRef = {
+    basis: 'per100',
+    unit: input.unit,
+    servingSize: input.servingSize,
+    servingName: input.servingName,
+    measures: food.measures,
+    per: { kcal: food.kcal, protein: food.protein, carbs: food.carbs, fat: food.fat },
+  }
+  const initial = food.serving ? { amount: 1, unit: 'serving' as const, meal } : { amount: 100, unit: input.unit, meal }
 
   return (
     <Pane>
       <SheetHeader id={TITLE_ID} onBack={onBack} onClose={onClose} title={food.name} />
       <p className="-mt-3 px-1 text-[14px] text-muted">
-        {formatEnergy(food.kcal, energyUnit)} {describeBasis(ref)} · FSANZ database
+        {describeEnergy(ref, energyUnit)}
         {dayNote ? ` · ${dayNote}` : ''}
       </p>
-      <AmountForm foodRef={ref} energyUnit={energyUnit} initial={{ amount: 100, unit: input.unit, meal }} submitLabel={logLabel} onSubmit={onLog} />
+      <AmountForm foodRef={ref} energyUnit={energyUnit} initial={initial} submitLabel={logLabel} onSubmit={onLog} />
       <p className="px-1 text-[13px] text-muted">Logging saves it to My Foods, so next time it’s one tap and works offline. {AFCD_CREDIT}.</p>
     </Pane>
   )

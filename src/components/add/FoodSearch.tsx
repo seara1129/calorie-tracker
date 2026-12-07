@@ -10,14 +10,14 @@ import { useRecentItems } from '../../db/entries'
 import { preferredAmount, refFromFood, useFoodCount, useFrequentFoods, useMyFoods } from '../../db/foods'
 import { mealTotals, useSavedMeals } from '../../db/savedMeals'
 import { MEALS, type MealId } from '../../lib/meals'
-import { factorFor, formatAmount, formatEnergy, type AmountUnit, type EnergyUnit } from '../../lib/nutrition'
+import { currentServing, factorFor, formatAmount, formatEnergy, formatSize, type AmountUnit, type EnergyUnit, type Measure } from '../../lib/nutrition'
 
 export const FILTERS = ['All', 'My Foods', 'Recipes', 'Database'] as const
 export type Filter = (typeof FILTERS)[number]
 
 export interface SearchHandlers {
   /** Open the amount screen, optionally pre-filled (Recent uses the amount logged last time). */
-  onPickFood: (foodId: string, amount?: { amount: number; unit: AmountUnit }) => void
+  onPickFood: (foodId: string, amount?: { amount: number; unit: AmountUnit; serving?: Measure | null }) => void
   onQuickLogFood: (food: Food) => void
   onRelog: (item: LoggedItem) => void
   onPickMeal: (meal: SavedMeal) => void
@@ -129,7 +129,7 @@ function Home(p: Props) {
                 leading={<FoodAvatar name={item.name} quick={item.kind === 'quick'} />}
                 title={item.name}
                 subtitle={`${item.kind === 'quick' ? 'Quick add' : formatAmount(item.ref, item.amount, item.amountUnit)} · ${formatEnergy(kcal, p.energyUnit)}`}
-                onClick={item.kind === 'food' && item.foodId ? () => p.onPickFood(item.foodId!, { amount: item.amount, unit: item.amountUnit }) : undefined}
+                onClick={item.kind === 'food' && item.foodId ? () => p.onPickFood(item.foodId!, { amount: item.amount, unit: item.amountUnit, serving: currentServing(item.ref) }) : undefined}
                 ariaLabel={`${item.name}: choose amount`}
                 trailing={<LogButton name={item.name} onClick={() => p.onRelog(item)} />}
               />
@@ -219,7 +219,11 @@ function DbResults(p: Props & { limit: number; exclude: Set<string> }) {
             leadingBare
             leading={<FoodAvatar name={f.name} />}
             title={f.name}
-            subtitle={`per 100 ${f.liquid ? 'mL' : 'g'} · ${formatEnergy(f.kcal, p.energyUnit)}`}
+            subtitle={
+              f.serving
+                ? `1 ${f.serving.name} (${formatSize(f.serving.size, f.liquid ? 'ml' : 'g')}) · ${formatEnergy((f.kcal * f.serving.size) / 100, p.energyUnit)}`
+                : `per 100 ${f.liquid ? 'ml' : 'g'} · ${formatEnergy(f.kcal, p.energyUnit)}`
+            }
             onClick={() => p.onPickDb(f)}
             ariaLabel={`${f.name}: choose amount`}
             trailing={<LogButton name={f.name} onClick={() => p.onQuickLogDb(f)} />}

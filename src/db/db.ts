@@ -1,6 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie'
 import type { MealId } from '../lib/meals'
-import type { AmountUnit, Basis, EnergyUnit, FoodRef, MeasureUnit, Nutrients } from '../lib/nutrition'
+import type { AmountUnit, Basis, EnergyUnit, FoodRef, Measure, MeasureUnit, Nutrients } from '../lib/nutrition'
 import type { Targets } from '../lib/targets'
 
 /**
@@ -50,6 +50,8 @@ export interface Food extends Nutrients {
   unit: MeasureUnit
   servingSize?: number
   servingName?: string
+  /** Household sizes from the food database ("medium apple" = 166 g). The serving above is the one last used. */
+  measures?: Measure[]
   source: FoodSource
   /** AFCD food key or Open Food Facts barcode, for de-duplicating foods logged from a database. */
   sourceRef?: string

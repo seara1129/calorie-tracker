@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db, newId, type Entry, type Food, type LoggedItem } from './db'
 import { refFromFood } from './foods'
 import type { MealId } from '../lib/meals'
-import { factorFor, scale, type AmountUnit, type FoodRef, type Nutrients } from '../lib/nutrition'
+import { currentServing, factorFor, scale, withServing, type AmountUnit, type FoodRef, type Measure, type Nutrients } from '../lib/nutrition'
 
 function totalsFor(ref: FoodRef, amount: number, amountUnit: AmountUnit): Nutrients {
   const factor = factorFor(ref, amount, amountUnit)
@@ -10,8 +10,16 @@ function totalsFor(ref: FoodRef, amount: number, amountUnit: AmountUnit): Nutrie
   return scale(ref.per, factor)
 }
 
-/** Count a use of a food; on +1 also remember the amount for next time's one-tap log. */
-async function bumpUsage(foodId: string, by: 1 | -1, last?: { now: number; amount: number; unit: AmountUnit }) {
+interface LastUse {
+  now: number
+  amount: number
+  unit: AmountUnit
+  /** The size picked, for foods with database measures. */
+  serving?: Measure | null
+}
+
+/** Count a use of a food; on +1 also remember the amount (and size) for next time's one-tap log. */
+async function bumpUsage(foodId: string, by: 1 | -1, last?: LastUse) {
   await db.foods
     .where('id')
     .equals(foodId)
@@ -21,9 +29,16 @@ async function bumpUsage(foodId: string, by: 1 | -1, last?: { now: number; amoun
         f.lastUsedAt = last.now
         f.lastAmount = last.amount
         f.lastUnit = last.unit
+        if (last.serving && f.measures?.length) {
+          f.servingSize = last.serving.size
+          f.servingName = last.serving.name
+        }
       }
     })
 }
+
+/** A food's ref, with a different size picked from its measures if given. */
+const refWith = (food: Food, serving?: Measure | null) => (serving ? withServing(refFromFood(food), serving) : refFromFood(food))
 
 function makeEntry(item: LoggedItem, day: string, meal: MealId, createdAt: number): Entry {
   return {
@@ -42,13 +57,24 @@ function makeEntry(item: LoggedItem, day: string, meal: MealId, createdAt: numbe
   }
 }
 
-/** Log a My Foods item and bump its usage so it rises to the top of the list. */
-export async function logFood(food: Food, day: string, meal: MealId, amount: number, amountUnit: AmountUnit): Promise<Entry> {
+/**
+ * Log a My Foods item and bump its usage so it rises to the top of the list. `serving` is the size
+ * picked for a food with database measures ("large apple"); the food remembers it for next time.
+ */
+export async function logFood(
+  food: Food,
+  day: string,
+  meal: MealId,
+  amount: number,
+  amountUnit: AmountUnit,
+  serving?: Measure | null,
+): Promise<Entry> {
   const now = Date.now()
-  const entry = makeEntry({ kind: 'food', name: food.name, foodId: food.id, amount, amountUnit, ref: refFromFood(food) }, day, meal, now)
+  const ref = refWith(food, serving)
+  const entry = makeEntry({ kind: 'food', name: food.name, foodId: food.id, amount, amountUnit, ref }, day, meal, now)
   await db.transaction('rw', db.entries, db.foods, async () => {
     await db.entries.add(entry)
-    await bumpUsage(food.id, 1, { now, amount, unit: amountUnit })
+    await bumpUsage(food.id, 1, { now, amount, unit: amountUnit, serving })
   })
   return entry
 }
@@ -64,14 +90,16 @@ export async function logItems(items: LoggedItem[], day: string, meal: MealId): 
     for (const [i, item] of items.entries()) {
       let resolved = item
       const food = item.kind === 'food' && item.foodId ? await db.foods.get(item.foodId) : undefined
+      // A database food keeps the size this item was logged in ("2 large apples"), not the last one used.
+      const serving = food?.measures?.length && item.amountUnit === 'serving' ? currentServing(item.ref) : null
       if (food && food.archived === 0) {
-        const ref = refFromFood(food)
+        const ref = refWith(food, serving)
         if (factorFor(ref, item.amount, item.amountUnit) !== null) resolved = { ...item, name: food.name, ref }
       }
       // Stagger timestamps so the day keeps the items in their original order.
       const entry = makeEntry(resolved, day, meal, start + i)
       entries.push(entry)
-      if (food) await bumpUsage(food.id, 1, { now: start, amount: item.amount, unit: item.amountUnit })
+      if (food) await bumpUsage(food.id, 1, { now: start, amount: item.amount, unit: item.amountUnit, serving })
     }
     await db.entries.bulkAdd(entries)
   })
@@ -109,10 +137,15 @@ export function entryToItem(e: Entry): LoggedItem {
 }
 
 /** Change amount, unit or meal; nutrition is rescaled from the entry's own snapshot. */
-export async function updateEntry(entry: Entry, changes: { amount: number; amountUnit: AmountUnit; meal: MealId }) {
+export async function updateEntry(
+  entry: Entry,
+  { serving, ...changes }: { amount: number; amountUnit: AmountUnit; meal: MealId; serving?: Measure | null },
+) {
+  const ref = serving ? withServing(entry.ref, serving) : entry.ref
   await db.entries.update(entry.id, {
     ...changes,
-    ...totalsFor(entry.ref, changes.amount, changes.amountUnit),
+    ref,
+    ...totalsFor(ref, changes.amount, changes.amountUnit),
     updatedAt: Date.now(),
   })
 }
