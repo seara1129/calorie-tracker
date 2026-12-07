@@ -28,6 +28,7 @@ import { InstallHint } from '../components/InstallHint'
 import { ListRow } from '../components/ListRow'
 import { MacroTile } from '../components/MacroTile'
 import { SaveMealSheet } from '../components/meals/SaveMealSheet'
+import { TargetsSheet } from '../components/TargetsSheet'
 import { useToast } from '../components/Toast'
 import { Card, IconButton, ScreenTitle, SectionHeader, StatusPill } from '../components/ui'
 import type { Entry, LoggedItem } from '../db/db'
@@ -70,6 +71,7 @@ export function TodayScreen({ dayKey, today, onAdd }: Props) {
   const weights = useWeights()
   const [exerciseTarget, setExerciseTarget] = useState<ExerciseTarget>(null)
   const [weightDay, setWeightDay] = useState<string | null>(null)
+  const [editingTargets, setEditingTargets] = useState(false)
 
   const list = entries ?? []
   const totals = sum(list)
@@ -84,12 +86,9 @@ export function TodayScreen({ dayKey, today, onAdd }: Props) {
   const over = left < 0
   const isToday = dayKey === today
 
-  const status =
-    list.length === 0
-      ? `${isToday ? 'Fresh start' : 'Nothing logged'} · ${formatEnergy(left, unit)} left`
-      : over
-        ? `Past target · ${formatEnergy(-left, unit)} over`
-        : `On track · ${formatEnergy(left, unit)} left`
+  // What's left sits inside the ring; the pill gives the state plus eaten of budget.
+  const state = list.length === 0 ? (isToday ? 'Fresh start' : 'Nothing logged') : over ? 'Past target' : 'On track'
+  const status = `${state} · ${energyNumber(eaten, unit)} of ${formatEnergy(budget, unit)} eaten`
 
   const title =
     list.length === 0
@@ -145,15 +144,13 @@ export function TodayScreen({ dayKey, today, onAdd }: Props) {
       <ScreenTitle lead={isToday ? 'Today’s fuel,' : `${relativeDayLabel(dayKey)}’s fuel,`} soft={title.soft} accent={title.accent} />
 
       <section aria-label="Energy" className="flex flex-col items-center gap-4">
-        <CalorieRing eaten={eaten} target={budget} unit={unit} onLog={() => onAdd()} />
-        <StatusPill tone={over ? 'calm' : 'ok'}>{status}</StatusPill>
-        <p className="flex flex-col items-center">
-          <span className="tnum text-[64px] leading-none font-bold tracking-[-0.045em]">{energyNumber(eaten, unit)}</span>
-          <span className="mt-2 text-center text-[15px] text-muted">
-            {unit} eaten of {energyNumber(budget, unit)}
-            {inBudget && burned > 0 && <span className="block">includes {formatEnergy(burned, unit)} from exercise</span>}
-          </span>
-        </p>
+        <CalorieRing eaten={eaten} target={budget} unit={unit} />
+        <div className="flex flex-col items-center gap-2">
+          <StatusPill tone={over ? 'calm' : 'ok'}>{status}</StatusPill>
+          {inBudget && burned > 0 && (
+            <p className="text-center text-[14px] text-muted">Budget includes {formatEnergy(burned, unit)} from exercise</p>
+          )}
+        </div>
       </section>
 
       <section aria-label="Macros" className="grid grid-cols-3 gap-2.5">
@@ -176,7 +173,7 @@ export function TodayScreen({ dayKey, today, onAdd }: Props) {
           icon={Target}
           title="Set your daily targets"
           subtitle={`Using ${formatEnergy(DEFAULT_TARGETS.kcal, unit)} for now`}
-          onClick={() => navigate('settings')}
+          onClick={() => setEditingTargets(true)}
         />
       )}
 
@@ -263,6 +260,7 @@ export function TodayScreen({ dayKey, today, onAdd }: Props) {
       <SaveMealSheet items={saving} onClose={() => setSaving(null)} />
       <ExerciseSheet day={dayKey} target={exerciseTarget} onClose={() => setExerciseTarget(null)} />
       <WeightSheet day={weightDay} onClose={() => setWeightDay(null)} />
+      <TargetsSheet open={editingTargets} onClose={() => setEditingTargets(false)} />
     </div>
   )
 }

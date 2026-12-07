@@ -6,17 +6,13 @@ import { ToastProvider, ToastViewport } from './components/Toast'
 import { isDayKey } from './lib/dates'
 import { mealForNow, type MealId } from './lib/meals'
 import { useRoute } from './lib/router'
-import { prefs } from './lib/storage'
 import { useToday } from './lib/useToday'
-import { Onboarding } from './screens/Onboarding'
 import { HistoryScreen } from './screens/HistoryScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
 import { TodayScreen } from './screens/TodayScreen'
 
 // Charts are only needed on Progress, so they load in their own chunk (still precached for offline).
 const ProgressScreen = lazy(() => import('./screens/ProgressScreen'))
-
-const ONBOARDED_KEY = 'onboarded'
 
 export function App() {
   return (
@@ -29,7 +25,6 @@ export function App() {
 function Shell() {
   const route = useRoute()
   const today = useToday()
-  const [onboarded, setOnboarded] = useState(() => prefs.get(ONBOARDED_KEY) === '1')
   // `session` remounts the sheet on every open so it always starts fresh at search.
   const [sheet, setSheet] = useState<{ open: boolean; meal: MealId; session: number }>({
     open: false,
@@ -40,20 +35,6 @@ function Shell() {
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [route.tab])
-
-  if (!onboarded) {
-    return (
-      <>
-        <Backdrop />
-        <Onboarding
-          onDone={() => {
-            prefs.set(ONBOARDED_KEY, '1')
-            setOnboarded(true)
-          }}
-        />
-      </>
-    )
-  }
 
   // Past days only; anything invalid or in the future falls back to today.
   const dayKey = isDayKey(route.param) && route.param <= today ? route.param : today

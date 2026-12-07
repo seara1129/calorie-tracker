@@ -1,5 +1,4 @@
 import type { ReactNode, SVGProps } from 'react'
-import { Plus } from 'lucide-react'
 import { cx } from '../lib/format'
 import { energyNumber, fromKcal, type EnergyUnit } from '../lib/nutrition'
 
@@ -103,16 +102,17 @@ interface Props {
   /** kcal */
   target: number
   unit: EnergyUnit
-  onLog: () => void
 }
 
 /**
- * Hero calorie circle: white button with a soft gradient halo and a dotted ring that fills
- * as calories are logged. Over target, the ring turns a calm neutral grey (never red).
+ * Hero calorie circle: a dotted ring that fills as calories are logged, with what's left in the
+ * middle. Over target, the ring turns a calm neutral grey and the middle says "over" (never red).
  */
-export function CalorieRing({ eaten, target, unit, onLog }: Props) {
-  const over = eaten > target
+export function CalorieRing({ eaten, target, unit }: Props) {
+  const left = Math.round(target) - Math.round(eaten)
+  const over = left < 0
   const progress = target > 0 ? Math.min(eaten / target, 1) : 0
+  const value = energyNumber(Math.abs(left), unit)
 
   return (
     <DottedRing
@@ -128,14 +128,19 @@ export function CalorieRing({ eaten, target, unit, onLog }: Props) {
         'aria-valuetext': `${energyNumber(eaten, unit)} of ${energyNumber(target, unit)} ${unit}`,
       }}
     >
-      <button
-        type="button"
-        onClick={onLog}
-        aria-label="Log food"
-        className="absolute inset-[29%] grid place-items-center rounded-full bg-card shadow-lift transition-transform duration-150 active:scale-95"
-      >
-        <Plus size={44} strokeWidth={1.6} aria-hidden />
-      </button>
+      <p className="absolute inset-[25%] flex flex-col items-center justify-center rounded-full bg-card shadow-lift">
+        <span
+          className={cx(
+            'tnum leading-none font-bold',
+            value.length > 5 ? 'text-[34px] tracking-[-0.035em]' : 'text-[42px] tracking-[-0.045em]',
+          )}
+        >
+          {value}
+        </span>
+        <span className="mt-1.5 text-[15px] text-muted">
+          {unit} {over ? 'over' : 'left'}
+        </span>
+      </p>
     </DottedRing>
   )
 }

@@ -67,7 +67,7 @@ src/
   data/met.json MET values for common activities (2024 Adult Compendium of Physical Activities)
   components/   buttons, chips, fields, cards, bottom nav, calorie ring, sheets, toast
   components/add/  add-food screen: search, Recent/Frequent, amount, quick add, food form, recipes, saved meals
-  screens/      Today, History (month calendar), Progress (weight chart, weekly summary), Settings, onboarding
+  screens/      Today, History (month calendar), Progress (weight chart, weekly summary), Settings
   lib/          nutrition maths (kcal/kJ, rescaling), weight trend (7-day EMA), dates (DD/MM, en-AU), routing
 public/logo.svg app icon source; PWA icons are generated from it at build time (pwa-assets.config.ts)
 ```
