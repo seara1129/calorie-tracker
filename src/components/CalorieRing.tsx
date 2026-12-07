@@ -1,4 +1,6 @@
+import type { ReactNode, SVGProps } from 'react'
 import { Plus } from 'lucide-react'
+import { cx } from '../lib/format'
 import { energyNumber, fromKcal, type EnergyUnit } from '../lib/nutrition'
 
 const DOTS = 64
@@ -45,6 +47,56 @@ const dots = Array.from({ length: DOTS }, (_, i) => {
   }
 })
 
+interface RingProps {
+  /** 0..1 share of dots filled. */
+  progress: number
+  /** Over target: filled dots turn a calm grey and the halo fades. */
+  over?: boolean
+  /** Accessibility attributes for the dots; decorative (aria-hidden) when omitted. */
+  svgProps?: SVGProps<SVGSVGElement>
+  className?: string
+  /** Centre content, positioned by the caller. */
+  children?: ReactNode
+}
+
+/** The dotted halo ring on its own: soft gradient glow, 64 dots, thin white inner circle. */
+export function DottedRing({ progress, over = false, svgProps, className, children }: RingProps) {
+  const filled = Math.round(Math.min(Math.max(progress, 0), 1) * DOTS)
+
+  return (
+    <div className={cx('relative mx-auto aspect-square w-full', className)}>
+      <div
+        aria-hidden
+        className="absolute inset-[12%] rounded-full blur-2xl"
+        style={{
+          background: 'conic-gradient(from 10deg, #d6e09a, #ebc6a8 40%, #c4d9da 72%, #d6e09a)',
+          opacity: over ? 0.45 : 0.9,
+        }}
+      />
+
+      <svg viewBox={`0 0 ${VIEW} ${VIEW}`} className="absolute inset-0 size-full" {...(svgProps ?? { 'aria-hidden': true })}>
+        {dots.map((d, i) => {
+          const on = i < filled
+          return (
+            <circle
+              key={i}
+              cx={d.x}
+              cy={d.y}
+              r={on ? d.size : d.size * 0.72}
+              fill={on ? (over ? 'var(--color-dot-over)' : d.colour) : 'var(--color-dot-empty)'}
+              className="motion-safe:transition-[fill,r] motion-safe:duration-500"
+              style={{ transitionDelay: `${i * 8}ms` }}
+            />
+          )
+        })}
+      </svg>
+
+      <div aria-hidden className="absolute inset-[19%] rounded-full border-[1.5px] border-white/90" />
+      {children}
+    </div>
+  )
+}
+
 interface Props {
   /** kcal */
   eaten: number
@@ -61,47 +113,21 @@ interface Props {
 export function CalorieRing({ eaten, target, unit, onLog }: Props) {
   const over = eaten > target
   const progress = target > 0 ? Math.min(eaten / target, 1) : 0
-  const filled = Math.round(progress * DOTS)
 
   return (
-    <div className="relative mx-auto aspect-square w-full max-w-[300px]">
-      <div
-        aria-hidden
-        className="absolute inset-[12%] rounded-full blur-2xl"
-        style={{
-          background: 'conic-gradient(from 10deg, #d6e09a, #ebc6a8 40%, #c4d9da 72%, #d6e09a)',
-          opacity: over ? 0.45 : 0.9,
-        }}
-      />
-
-      <svg
-        viewBox={`0 0 ${VIEW} ${VIEW}`}
-        className="absolute inset-0 size-full"
-        role="progressbar"
-        aria-label="Energy eaten"
-        aria-valuemin={0}
-        aria-valuemax={Math.round(fromKcal(target, unit))}
-        aria-valuenow={Math.round(fromKcal(eaten, unit))}
-        aria-valuetext={`${energyNumber(eaten, unit)} of ${energyNumber(target, unit)} ${unit}`}
-      >
-        {dots.map((d, i) => {
-          const on = i < filled
-          return (
-            <circle
-              key={i}
-              cx={d.x}
-              cy={d.y}
-              r={on ? d.size : d.size * 0.72}
-              fill={on ? (over ? 'var(--color-dot-over)' : d.colour) : 'var(--color-dot-empty)'}
-              className="motion-safe:transition-[fill] motion-safe:duration-500"
-              style={{ transitionDelay: `${i * 8}ms` }}
-            />
-          )
-        })}
-      </svg>
-
-      <div aria-hidden className="absolute inset-[19%] rounded-full border-[1.5px] border-white/90" />
-
+    <DottedRing
+      progress={progress}
+      over={over}
+      className="max-w-[300px]"
+      svgProps={{
+        role: 'progressbar',
+        'aria-label': 'Energy eaten',
+        'aria-valuemin': 0,
+        'aria-valuemax': Math.round(fromKcal(target, unit)),
+        'aria-valuenow': Math.round(fromKcal(eaten, unit)),
+        'aria-valuetext': `${energyNumber(eaten, unit)} of ${energyNumber(target, unit)} ${unit}`,
+      }}
+    >
       <button
         type="button"
         onClick={onLog}
@@ -110,6 +136,6 @@ export function CalorieRing({ eaten, target, unit, onLog }: Props) {
       >
         <Plus size={44} strokeWidth={1.6} aria-hidden />
       </button>
-    </div>
+    </DottedRing>
   )
 }
