@@ -1,13 +1,18 @@
-import { useState } from 'react'
-import { BookOpen, ChevronRight, Database, Download, Flame, Ruler, Target } from 'lucide-react'
+import { useRef, useState, useSyncExternalStore } from 'react'
+import { BookOpen, ChevronRight, Database, DatabaseBackup, FileUp, Flame, Ruler, Target } from 'lucide-react'
+import { ImportSheet } from '../components/backup/ImportSheet'
+import { useExportBackup } from '../components/backup/useExportBackup'
 import { InstallHint } from '../components/InstallHint'
 import { ListRow } from '../components/ListRow'
 import { TargetsSheet } from '../components/TargetsSheet'
 import { Segmented, Switch } from '../components/fields'
-import { Card, ScreenTitle, SectionHeader, SoonTag } from '../components/ui'
+import { useToast } from '../components/Toast'
+import { Card, ScreenTitle, SectionHeader } from '../components/ui'
+import { BackupError, lastExportAt, parseBackup, subscribeBackupState, type ParsedBackup } from '../db/backup'
 import { useFoodCount } from '../db/foods'
 import { setSetting, useEnergyUnit, useExerciseInBudget, useTargets } from '../db/settings'
 import { formatEnergy } from '../lib/nutrition'
+import { daysAgoLabel } from '../lib/dates'
 import { formatInt } from '../lib/format'
 
 export function SettingsScreen() {
@@ -16,6 +21,20 @@ export function SettingsScreen() {
   const inBudget = useExerciseInBudget()
   const foodCount = useFoodCount()
   const [editingTargets, setEditingTargets] = useState(false)
+  const [exportNow, exporting] = useExportBackup()
+  const lastBackup = useSyncExternalStore(subscribeBackupState, lastExportAt)
+  const toast = useToast()
+  const fileInput = useRef<HTMLInputElement>(null)
+  const [restoring, setRestoring] = useState<ParsedBackup | null>(null)
+
+  const openBackupFile = async (file: File | undefined) => {
+    if (!file) return
+    try {
+      setRestoring(parseBackup(await file.text()))
+    } catch (e) {
+      toast({ message: e instanceof BackupError ? e.message : 'Couldn’t open that file.' })
+    }
+  }
 
   return (
     <div className="flex flex-col gap-7 pt-14">
@@ -62,6 +81,7 @@ export function SettingsScreen() {
           <ListRow
             leading={<Flame size={20} strokeWidth={1.8} />}
             title="Add exercise to budget"
+            wrapTitle
             subtitle={inBudget ? 'On: raises the day’s budget' : 'Off: shown separately'}
             trailing={<Switch label="Add exercise to budget" checked={inBudget} onChange={(v) => void setSetting('exerciseInBudget', v)} />}
           />
@@ -76,8 +96,40 @@ export function SettingsScreen() {
             title="My Foods"
             subtitle={foodCount === undefined ? ' ' : `${formatInt(foodCount)} ${foodCount === 1 ? 'food' : 'foods'} saved`}
           />
-          <ListRow leading={<Download size={20} strokeWidth={1.8} />} title="Export and import" subtitle="Back up everything to a file" trailing={<SoonTag />} />
+          <ListRow
+            leading={<DatabaseBackup size={20} strokeWidth={1.8} />}
+            leadingClassName="bg-sage"
+            title="Back up now"
+            subtitle={lastBackup ? `Last backup ${daysAgoLabel(lastBackup)}` : 'Save everything to a file'}
+            value={<ChevronRight size={20} strokeWidth={1.8} className="text-muted" aria-hidden />}
+            onClick={() => {
+              if (!exporting) void exportNow()
+            }}
+            ariaLabel={`Back up now. ${lastBackup ? `Last backup ${daysAgoLabel(lastBackup)}` : 'No backup yet'}`}
+          />
+          <ListRow
+            leading={<FileUp size={20} strokeWidth={1.8} />}
+            title="Restore from a backup"
+            subtitle="Merge or replace from a file"
+            value={<ChevronRight size={20} strokeWidth={1.8} className="text-muted" aria-hidden />}
+            onClick={() => fileInput.current?.click()}
+          />
         </Card>
+        <p className="px-1 text-[13px] text-muted">
+          Backups include your log, My Foods, saved meals, weight, exercise and settings. Keep one somewhere other than this phone.
+        </p>
+        <input
+          ref={fileInput}
+          type="file"
+          accept="application/json,.json"
+          className="hidden"
+          tabIndex={-1}
+          aria-hidden
+          onChange={(e) => {
+            void openBackupFile(e.target.files?.[0])
+            e.target.value = ''
+          }}
+        />
       </section>
 
       <section className="flex flex-col gap-3">
@@ -132,6 +184,7 @@ export function SettingsScreen() {
       </section>
 
       <TargetsSheet open={editingTargets} onClose={() => setEditingTargets(false)} />
+      <ImportSheet backup={restoring} onClose={() => setRestoring(null)} />
     </div>
   )
 }

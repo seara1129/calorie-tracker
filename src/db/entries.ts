@@ -185,3 +185,8 @@ export function useDayTotals(from: string, to: string): Record<string, DayTotal>
     return out
   }, [from, to])
 }
+
+/** Every day with at least one food entry, oldest first (for streaks). */
+export function useLoggedDays(): string[] | undefined {
+  return useLiveQuery(async () => (await db.entries.orderBy('day').uniqueKeys()) as string[], [])
+}

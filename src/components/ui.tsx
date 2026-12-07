@@ -150,8 +150,3 @@ export function GhostButton({ className, children, ...rest }: ButtonHTMLAttribut
     </button>
   )
 }
-
-/** Small "Soon" tag for features that land in a later milestone. */
-export function SoonTag() {
-  return <span className="rounded-full bg-cream px-2.5 py-1 text-[13px] font-medium text-muted">Soon</span>
-}

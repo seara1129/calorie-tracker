@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Check, Share, Smartphone, X } from 'lucide-react'
 import { Card, IconButton } from './ui'
+import { isIOS, isStandalone } from '../lib/platform'
 import { prefs } from '../lib/storage'
 
 interface BeforeInstallPromptEvent extends Event {
@@ -10,13 +11,6 @@ interface BeforeInstallPromptEvent extends Event {
 
 const DISMISSED_KEY = 'hint.install.dismissedAt'
 const REMIND_AFTER_MS = 14 * 24 * 60 * 60 * 1000
-
-export const isStandalone = () =>
-  window.matchMedia('(display-mode: standalone)').matches ||
-  (navigator as Navigator & { standalone?: boolean }).standalone === true
-
-const isIOS = () =>
-  /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
 
 // Chrome/Android fires this once, possibly before React mounts, so capture it at module load.
 let deferredPrompt: BeforeInstallPromptEvent | null = null

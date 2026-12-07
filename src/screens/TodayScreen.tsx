@@ -18,7 +18,9 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { ActivityIcon } from '../components/ActivityIcon'
+import { BackupReminder } from '../components/backup/BackupReminder'
 import { CalorieRing } from '../components/CalorieRing'
+import { CheckInNotes } from '../components/CheckInNotes'
 import { ExerciseSheet, type ExerciseTarget } from '../components/ExerciseSheet'
 import { WeightSheet } from '../components/WeightSheet'
 import { EntrySheet } from '../components/EntrySheet'
@@ -28,6 +30,7 @@ import { InstallHint } from '../components/InstallHint'
 import { ListRow } from '../components/ListRow'
 import { MacroTile } from '../components/MacroTile'
 import { SaveMealSheet } from '../components/meals/SaveMealSheet'
+import { StreakBadge } from '../components/Streak'
 import { TargetsSheet } from '../components/TargetsSheet'
 import { useToast } from '../components/Toast'
 import { Card, IconButton, ScreenTitle, SectionHeader, StatusPill } from '../components/ui'
@@ -123,6 +126,7 @@ export function TodayScreen({ dayKey, today, onAdd }: Props) {
           <p className="tnum text-[14px] text-muted">{formatDMY(dayKey)}</p>
         </div>
         <div className="flex gap-2">
+          {isToday && <StreakBadge today={today} />}
           {!isToday && (
             <button
               type="button"
@@ -177,7 +181,10 @@ export function TodayScreen({ dayKey, today, onAdd }: Props) {
         />
       )}
 
+      {isToday && <CheckInNotes today={today} kinds={['lowTarget', 'fastLoss']} onEditTargets={() => setEditingTargets(true)} />}
+
       <InstallHint />
+      {isToday && <BackupReminder />}
 
       <section className="flex flex-col gap-3">
         <SectionHeader title="Meals" aside={formatEnergy(eaten, unit)} />

@@ -33,7 +33,7 @@ export function withTrend(weights: Array<{ day: string; kg: number }>): TrendPoi
 }
 
 /** Trend as of a day: the last point on or before it. */
-export function trendOn(points: TrendPoint[], day: string): number | undefined {
+export function trendOn(points: readonly TrendPoint[], day: string): number | undefined {
   let found: number | undefined
   for (const p of points) {
     if (p.day > day) break

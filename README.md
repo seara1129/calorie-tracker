@@ -9,8 +9,29 @@ No backend, no accounts, no API keys: data stays on the phone (IndexedDB) and th
 
 Install to the home screen. Safari can clear a website's data after a week without visits; an installed home screen app is exempt, so this keeps your log safe.
 
-- **iPhone (Safari):** tap Share, then **Add to Home Screen**.
-- **Android (Chrome):** tap the menu, then **Install app**.
+1. Open https://seara1129.github.io/calorie-tracker/ on the phone.
+2. **iPhone (Safari):** tap Share, then **Add to Home Screen**.
+   **Android (Chrome):** tap the menu, then **Install app** (or use the Install button the app shows).
+3. Open it from the home screen icon from then on.
+
+After the first load everything works offline except barcode lookups of new products. New versions install
+themselves the next time the app is opened with a connection.
+
+## Backups
+
+Your log only exists on the phone, so back it up now and then: **Settings → Back up now** saves one JSON file with
+everything (log, My Foods, recipes, saved meals, weight, exercise, settings). On iPhone this opens the share sheet;
+choose **Save to Files** (iCloud Drive keeps it off the phone). On Android it downloads to Downloads. Today shows a
+gentle reminder when the last backup is 14 days old.
+
+**Settings → Restore from a backup** opens a file and shows what's in it, then:
+
+- **Merge** adds what's missing. Where both sides have the same record, the most recently edited one wins. Database
+  foods saved separately on two phones are joined into one. This phone's settings are kept.
+- **Replace** clears this phone and loads the backup exactly.
+
+Either can be undone from the message that appears straight after. Files from a newer app version are refused, and
+records that don't look right are listed and skipped rather than imported.
 
 ## Local development
 
@@ -21,7 +42,8 @@ npm run build      # typecheck + production build into dist/
 npm run preview    # serve dist/ at http://localhost:4173/calorie-tracker/
 ```
 
-The service worker only runs in production builds, so test offline behaviour with `build` + `preview`.
+The service worker only runs in production builds. To test offline: `npm run build && npm run preview`, open the
+app once so it caches itself, stop the preview server, then reload (or use DevTools → Network → Offline).
 
 ## Food database (AFCD)
 
@@ -51,6 +73,15 @@ with it so the next scan works offline. If the product isn't found, or you're of
 barcode attached. Browsers can't set User-Agent, so requests identify the app with an `X-User-Agent` header (which
 Open Food Facts accepts); only the barcode is sent. Product data: Open Food Facts, Open Database License (ODbL).
 
+## Healthy guardrails
+
+- The streak (flame on Today, card on Progress) counts days in a row with anything logged. It rewards logging, not
+  eating less, and today only counts once something is logged.
+- Going over target turns the ring a calm grey and says "over". No red, no warnings.
+- A calm, dismissible note suggests checking in with a doctor if the daily target is under 1,200 kcal, or if the
+  weight trend has fallen by more than 1% a week in each of the last two weeks (needs a recent weigh-in and at least
+  two weigh-ins in each week, so gaps and one-off readings don't trigger it).
+
 ## Deployment
 
 Every push to `main` runs `.github/workflows/deploy.yml`, which builds the app and publishes `dist/` to GitHub Pages.
@@ -67,8 +98,10 @@ src/
   data/met.json MET values for common activities (2024 Adult Compendium of Physical Activities)
   components/   buttons, chips, fields, cards, bottom nav, calorie ring, sheets, toast
   components/add/  add-food screen: search, Recent/Frequent, amount, quick add, food form, recipes, saved meals
+  components/backup/  back up, restore (merge/replace) and the 14-day reminder
   screens/      Today, History (month calendar), Progress (weight chart, weekly summary), Settings
-  lib/          nutrition maths (kcal/kJ, rescaling), weight trend (7-day EMA), dates (DD/MM, en-AU), routing
+  lib/          nutrition maths (kcal/kJ, rescaling), weight trend (7-day EMA), guardrails (streaks, check-in
+                notes), dates (DD/MM, en-AU), routing
 public/logo.svg app icon source; PWA icons are generated from it at build time (pwa-assets.config.ts)
 ```
 
@@ -77,7 +110,8 @@ public/logo.svg app icon source; PWA icons are generated from it at build time (
 Everything lives in IndexedDB on the device (Dexie). Energy is stored in kcal; kJ is only for display and entry
 (1 kcal = 4.184 kJ). Each logged entry keeps a snapshot of the food's nutrition, so editing or removing a food
 never changes past days, and changing an entry's amount rescales it from that snapshot. Records use UUIDs so
-exports from different devices can be merged later.
+backups from different devices merge without clashes. The backup file (`src/db/backup.ts`) has a `format` number;
+bump it and teach `parseBackup` the old layout if the file shape ever changes.
 
 Recipes are My Foods items (per serving) that also keep their ingredients; saved meals are groups of items
 logged together. Exercise energy is estimated as MET × latest body weight (kg) × hours, and can be overridden; it only
@@ -96,4 +130,4 @@ Vite, React, TypeScript, Tailwind CSS v4, Dexie, Recharts, vite-plugin-pwa (Work
 - [x] M3: saved meals, recipes, Recent/Frequent, History calendar
 - [x] M4: weight and exercise, Progress charts, weekly summary
 - [x] M5: AFCD food database, barcode scanning
-- [ ] M6: export/import, guardrails, offline testing, polish
+- [x] M6: backup and restore, guardrails (streaks, check-in notes), offline testing, polish

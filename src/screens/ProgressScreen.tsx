@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight, Scale } from 'lucide-react'
+import { CheckInNotes } from '../components/CheckInNotes'
 import { ListRow } from '../components/ListRow'
+import { StreakCard } from '../components/Streak'
 import { WeightChart, WeightLegend } from '../components/WeightChart'
 import { WeightSheet } from '../components/WeightSheet'
 import { Segmented } from '../components/fields'
@@ -41,7 +43,10 @@ export default function ProgressScreen({ today }: { today: string }) {
         weights && <WeightSection points={points} today={today} onLog={setWeightDay} />
       )}
 
+      <CheckInNotes today={today} kinds={['fastLoss']} />
+
       <WeeklySummary today={today} unit={unit} points={points} />
+      <StreakCard today={today} />
 
       <WeightSheet day={weightDay} onClose={() => setWeightDay(null)} />
     </div>

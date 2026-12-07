@@ -98,3 +98,11 @@ export function relativeDayLabel(key: string): string {
   if (key === addDays(t, -1)) return 'Yesterday'
   return weekday.format(fromDayKey(key))
 }
+
+/** "today", "yesterday" or "5 days ago", from epoch ms. */
+export function daysAgoLabel(ms: number): string {
+  const n = daysBetween(toDayKey(new Date(ms)), todayKey())
+  if (n <= 0) return 'today'
+  if (n === 1) return 'yesterday'
+  return `${n} days ago`
+}

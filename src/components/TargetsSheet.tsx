@@ -3,8 +3,10 @@ import { Accent, Sheet, SheetHeader } from './Sheet'
 import { useToast } from './Toast'
 import { Field, NumberInput, numberText, parseNumber } from './fields'
 import { PrimaryButton } from './ui'
-import { setSetting, useEnergyUnit, useTargets } from '../db/settings'
-import { formatEnergy, fromKcal, toKcal } from '../lib/nutrition'
+import { setSetting, useSetting, useTargets } from '../db/settings'
+import { LOW_TARGET_KCAL } from '../lib/guardrails'
+import { formatEnergy, fromKcal, toKcal, type EnergyUnit } from '../lib/nutrition'
+import type { Targets } from '../lib/targets'
 
 const TITLE_ID = 'targets-title'
 
@@ -12,22 +14,25 @@ type Key = 'energy' | 'protein' | 'carbs' | 'fat'
 
 /** Daily targets, typed in directly. No calculator. */
 export function TargetsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  // Read here, where the hooks stay mounted, so the form never starts from half-loaded values
+  // (blank fields, or a kJ number labelled kcal).
+  const { targets, isSet, loading } = useTargets()
+  const unit = useSetting('energyUnit')
+  const ready = !loading && unit !== undefined
   return (
     <Sheet open={open} onClose={onClose} labelledBy={TITLE_ID}>
-      {open && <TargetsForm onClose={onClose} />}
+      {open && ready && <TargetsForm initial={isSet ? targets : null} unit={unit ?? 'kcal'} onClose={onClose} />}
     </Sheet>
   )
 }
 
-function TargetsForm({ onClose }: { onClose: () => void }) {
-  const { targets, isSet } = useTargets()
-  const unit = useEnergyUnit()
+function TargetsForm({ initial, unit, onClose }: { initial: Targets | null; unit: EnergyUnit; onClose: () => void }) {
   const toast = useToast()
   const [values, setValues] = useState<Record<Key, string>>({
-    energy: isSet ? numberText(fromKcal(targets.kcal, unit), 0) : '',
-    protein: isSet ? numberText(targets.protein, 0) : '',
-    carbs: isSet ? numberText(targets.carbs, 0) : '',
-    fat: isSet ? numberText(targets.fat, 0) : '',
+    energy: initial ? numberText(fromKcal(initial.kcal, unit), 0) : '',
+    protein: initial ? numberText(initial.protein, 0) : '',
+    carbs: initial ? numberText(initial.carbs, 0) : '',
+    fat: initial ? numberText(initial.fat, 0) : '',
   })
   const [errors, setErrors] = useState<Partial<Record<Key, string>>>({})
 
@@ -36,6 +41,8 @@ function TargetsForm({ onClose }: { onClose: () => void }) {
     return g !== null && !Number.isNaN(g) && g >= 0 ? g : 0
   }
   const macroKcal = grams('protein') * 4 + grams('carbs') * 4 + grams('fat') * 9
+  const typedEnergy = parseNumber(values.energy)
+  const lowTarget = typedEnergy !== null && typedEnergy > 0 && toKcal(typedEnergy, unit) < LOW_TARGET_KCAL
 
   const submit = async () => {
     const e: Partial<Record<Key, string>> = {}
@@ -69,7 +76,11 @@ function TargetsForm({ onClose }: { onClose: () => void }) {
       <SheetHeader id={TITLE_ID} onClose={onClose} title={<>Daily <Accent>targets</Accent></>} />
       <p className="-mt-3 px-1 text-[15px] text-muted">Your own numbers. Change them any time; past days keep their totals.</p>
 
-      <Field label={`Energy (${unit})`} error={errors.energy}>
+      <Field
+        label={`Energy (${unit})`}
+        error={errors.energy}
+        hint={lowTarget ? `Under ${formatEnergy(LOW_TARGET_KCAL, unit)} is low for most adults. It’s best set with a doctor or dietitian.` : undefined}
+      >
         {({ inputId, describedBy, invalid }) => (
           <NumberInput
             id={inputId}
